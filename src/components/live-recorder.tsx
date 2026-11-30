@@ -1,0 +1,466 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  Copy,
+  Download,
+  Headphones,
+  Languages,
+  Mic,
+  Sparkles,
+  Square,
+  Volume2,
+} from "lucide-react";
+import type { MeetingMinutes } from "@/db/schema";
+import {
+  PauseSegmenter,
+  startAudioCapture,
+  type AudioCapture,
+  type CaptureMode,
+} from "@/lib/audio-capture";
+import { drainLiveChunks, enqueueChunk, type LiveSegment } from "@/lib/upload-queue";
+import { SpeakerRenameBadge } from "./speaker-rename";
+import { MinutesCard } from "./minutes-card";
+
+export type LiveMeetingData = {
+  id: string;
+  title: string;
+  status: string;
+  shareToken: string;
+  translateEnabled: boolean;
+  targetLang: string;
+  durationMs: number;
+  segmentCount: number;
+  minutes: MeetingMinutes | null;
+};
+
+const LANG_OPTIONS = [
+  { value: "auto", label: "中英自动互译" },
+  { value: "zh", label: "全部译成中文" },
+  { value: "en", label: "全部译成英文" },
+  { value: "ja", label: "全部译成日语" },
+  { value: "es", label: "全部译成西语" },
+  { value: "de", label: "全部译成德语" },
+  { value: "fr", label: "全部译成法语" },
+];
+
+function formatMs(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+}
+
+export function LiveRecorder({
+  initialMeeting,
+  initialSegments,
+}: {
+  initialMeeting: LiveMeetingData;
+  initialSegments: LiveSegment[];
+}) {
+  const [meeting, setMeeting] = useState<LiveMeetingData>(initialMeeting);
+  const [segments, setSegments] = useState<LiveSegment[]>(initialSegments);
+  const [captureMode, setCaptureMode] = useState<CaptureMode>("mic");
+  const [recording, setRecording] = useState(false);
+  const [level, setLevel] = useState(0);
+  const [pending, setPending] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [elapsedMs, setElapsedMs] = useState(initialMeeting.durationMs);
+  const [generatingMinutes, setGeneratingMinutes] = useState(false);
+  const [retranslating, setRetranslating] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const captureRef = useRef<AudioCapture | null>(null);
+  const segmenterRef = useRef<PauseSegmenter | null>(null);
+  const stoppedRef = useRef(true);
+  const seqRef = useRef(initialSegments.reduce((m, s) => Math.max(m, s.seq), 0));
+  const optsRef = useRef({
+    translateEnabled: initialMeeting.translateEnabled,
+    targetLang: initialMeeting.targetLang,
+  });
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    optsRef.current = {
+      translateEnabled: meeting.translateEnabled,
+      targetLang: meeting.targetLang,
+    };
+  }, [meeting.translateEnabled, meeting.targetLang]);
+
+  useEffect(() => {
+    if (!recording) return;
+    const t = setInterval(() => setElapsedMs((e) => e + 1000), 1000);
+    return () => clearInterval(t);
+  }, [recording]);
+
+  // 合并增量返回的段落（去重并更新异步补齐的翻译）
+  const mergeSegments = useCallback((incoming: LiveSegment[]) => {
+    setSegments((prev) => {
+      const map = new Map<number, LiveSegment>();
+      for (const s of prev) map.set(s.seq, s);
+      for (const s of incoming) map.set(s.seq, s);
+      return Array.from(map.values()).sort((a, b) => a.seq - b.seq);
+    });
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
+  }, []);
+
+  const existingSpeakers = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of segments) if (s.speaker) set.add(s.speaker);
+    return Array.from(set);
+  }, [segments]);
+
+  async function startRec() {
+    if (recording || meeting.status === "ended") return;
+    setError(null);
+    try {
+      const seg = new PauseSegmenter((wav, startMs) => {
+        seqRef.current += 1;
+        const seq = seqRef.current;
+        void enqueueChunk({ token: meeting.shareToken, seq, startMs, wav });
+      }, elapsedMs);
+
+      const cap = await startAudioCapture(captureMode, (pcm, lv) => {
+        setLevel(Math.min(1, lv * 6));
+        seg.push(pcm, lv);
+      });
+
+      captureRef.current = cap;
+      segmenterRef.current = seg;
+      stoppedRef.current = false;
+      setRecording(true);
+
+      void drainLiveChunks(meeting.shareToken, {
+        onSegments: mergeSegments,
+        onError: (msg) => setError(msg),
+        onPending: setPending,
+        onEnded: () => {
+          setMeeting((m) => ({ ...m, status: "ended" }));
+          void stopRec(false);
+        },
+        getOptions: () => optsRef.current,
+        stopped: () => stoppedRef.current,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "启动录音失败");
+    }
+  }
+
+  async function stopRec(endMeeting = true) {
+    stoppedRef.current = true;
+    segmenterRef.current?.flush();
+    await captureRef.current?.stop();
+    captureRef.current = null;
+    segmenterRef.current = null;
+    setRecording(false);
+    setLevel(0);
+
+    if (endMeeting) {
+      const res = await fetch(`/api/live/${encodeURIComponent(meeting.shareToken)}/stop`, {
+        method: "POST",
+      });
+      if (res.ok) {
+        setMeeting((m) => ({ ...m, status: "ended" }));
+      }
+    }
+  }
+
+  async function updateLang(nextTranslate: boolean, nextLang: string) {
+    setMeeting((m) => ({ ...m, translateEnabled: nextTranslate, targetLang: nextLang }));
+    await fetch(`/api/live/${encodeURIComponent(meeting.shareToken)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ translateEnabled: nextTranslate, targetLang: nextLang }),
+    });
+    if (nextTranslate && segments.length > 0) {
+      setRetranslating(true);
+      try {
+        const res = await fetch(`/api/live/${encodeURIComponent(meeting.shareToken)}/translate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ targetLang: nextLang }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { segments?: LiveSegment[] };
+          if (data.segments) setSegments(data.segments);
+        }
+      } finally {
+        setRetranslating(false);
+      }
+    }
+  }
+
+  async function handleRenameSpeaker(from: string, to: string) {
+    const res = await fetch(`/api/live/${encodeURIComponent(meeting.shareToken)}/speakers`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to }),
+    });
+    if (res.ok) {
+      setSegments((prev) => prev.map((s) => (s.speaker === from ? { ...s, speaker: to } : s)));
+    }
+  }
+
+  async function handleGenerateMinutes() {
+    setGeneratingMinutes(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/live/${encodeURIComponent(meeting.shareToken)}/minutes`, {
+        method: "POST",
+      });
+      const data = (await res.json()) as { minutes?: MeetingMinutes; error?: string };
+      if (!res.ok) throw new Error(data.error ?? "生成纪要失败");
+      if (data.minutes) setMeeting((m) => ({ ...m, minutes: data.minutes! }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "生成纪要失败");
+    } finally {
+      setGeneratingMinutes(false);
+    }
+  }
+
+  function exportMarkdown() {
+    const lines: string[] = [`# ${meeting.title}`, ""];
+    if (meeting.minutes) {
+      lines.push("## 会议纪要", "", meeting.minutes.summary, "");
+      if (meeting.minutes.decisions.length > 0) {
+        lines.push("### 关键决议", ...meeting.minutes.decisions.map((d) => `- ${d}`), "");
+      }
+      if (meeting.minutes.actionItems.length > 0) {
+        lines.push(
+          "### 待办行动项",
+          ...meeting.minutes.actionItems.map((a) => `- **${a.owner ?? "待定"}**：${a.text}${a.due ? ` (${a.due})` : ""}`),
+          "",
+        );
+      }
+    }
+    lines.push("## 完整逐字稿", "");
+    for (const s of segments) {
+      lines.push(`**[${formatMs(s.startMs)}] ${s.speaker ?? "说话人"}**：${s.text}`);
+      if (s.translation) lines.push(`> ${s.translation}`);
+      lines.push("");
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${meeting.title.replace(/[^\w\u4e00-\u9fa5-]+/g, "_")}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function copyShareLink() {
+    void navigator.clipboard.writeText(window.location.href);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
+  }
+
+  const isEnded = meeting.status === "ended";
+
+  return (
+    <div className="space-y-4">
+      {/* 顶部控制栏 */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span
+                className={`inline-block h-2.5 w-2.5 rounded-full ${
+                  recording ? "animate-pulse bg-red-500" : isEnded ? "bg-slate-400" : "bg-teal-500"
+                }`}
+              />
+              <h1 className="truncate text-lg font-semibold text-slate-900">{meeting.title}</h1>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {recording
+                ? captureMode === "mix"
+                  ? "双路混录中（麦克风 + 标签页/系统音频）· AI Agent 可通过 MCP 实时读取"
+                  : "麦克风录音中 · AI Agent 可通过 MCP 实时读取"
+                : isEnded
+                  ? "会议已结束"
+                  : "就绪 · 点击下方按钮开始录音，AI Agent 可实时同步阅读逐字稿"}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-medium text-slate-700">
+              {formatMs(elapsedMs)}
+            </span>
+            {pending > 0 && (
+              <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs text-amber-700">
+                识别队列 {pending}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={copyShareLink}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              {copiedLink ? <Check className="h-3.5 w-3.5 text-teal-600" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedLink ? "已复制链接" : "复制录音链接"}
+            </button>
+            <button
+              type="button"
+              onClick={exportMarkdown}
+              disabled={segments.length === 0}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              <Download className="h-3.5 w-3.5" />
+              导出 MD
+            </button>
+          </div>
+        </div>
+
+        {/* 采集模式 + 录音主操作 + 实时翻译 */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {!recording && !isEnded && (
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setCaptureMode("mic")}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                    captureMode === "mic" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
+                  }`}
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  仅麦克风
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCaptureMode("mix")}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                    captureMode === "mix" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
+                  }`}
+                >
+                  <Headphones className="h-3.5 w-3.5" />
+                  双路混录（戴耳机开会）
+                </button>
+              </div>
+            )}
+
+            {!isEnded && !recording && (
+              <button
+                type="button"
+                onClick={startRec}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-teal-800"
+              >
+                <Mic className="h-4 w-4" />
+                开始录音
+              </button>
+            )}
+
+            {recording && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void stopRec(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  结束会议
+                </button>
+                <div className="flex items-center gap-1.5 pl-1">
+                  <Volume2 className="h-4 w-4 text-teal-600" />
+                  <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className="h-full bg-teal-600 transition-all duration-75"
+                      style={{ width: `${Math.round(level * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={handleGenerateMinutes}
+              disabled={generatingMinutes || segments.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-800 transition hover:bg-teal-100 disabled:opacity-40"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {generatingMinutes ? "生成纪要中…" : meeting.minutes ? "重新生成纪要" : "生成 AI 纪要"}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                checked={meeting.translateEnabled}
+                onChange={(e) => void updateLang(e.target.checked, meeting.targetLang)}
+                className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+              />
+              <Languages className="h-3.5 w-3.5" />
+              实时翻译
+            </label>
+            {meeting.translateEnabled && (
+              <select
+                value={meeting.targetLang}
+                onChange={(e) => void updateLang(true, e.target.value)}
+                disabled={retranslating}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
+              >
+                {LANG_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            )}
+            {retranslating && <span className="text-xs text-teal-700">翻译中…</span>}
+          </div>
+        </div>
+
+        {error && (
+          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            {error}
+          </div>
+        )}
+      </div>
+
+      {/* 纪要卡片 */}
+      {meeting.minutes && <MinutesCard minutes={meeting.minutes} />}
+
+      {/* 实时双语逐字稿流 */}
+      <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <h2 className="text-sm font-semibold text-slate-900">
+            实时逐字稿（{segments.length} 段）
+          </h2>
+          <span className="text-xs text-slate-400">点击说话人标签可改名或合并声纹</span>
+        </div>
+
+        {segments.length === 0 ? (
+          <div className="px-6 py-16 text-center text-sm text-slate-400">
+            {recording
+              ? "正在收音，说完一句话停顿片刻即可看到实时转写与双语翻译…"
+              : "点击上方「开始录音」按钮开始采集会议声音"}
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {segments.map((seg) => (
+              <div key={seg.seq} className="px-4 py-3.5 transition hover:bg-slate-50/70">
+                <div className="mb-1.5 flex items-center gap-2">
+                  <SpeakerRenameBadge
+                    speaker={seg.speaker ?? "说话人1"}
+                    existingSpeakers={existingSpeakers}
+                    onRename={handleRenameSpeaker}
+                  />
+                  <span className="font-mono text-[11px] text-slate-400">
+                    {formatMs(seg.startMs)}
+                  </span>
+                </div>
+                <p className="text-sm leading-relaxed text-slate-900">{seg.text}</p>
+                {seg.translation && (
+                  <p className="mt-1 text-sm leading-relaxed text-teal-800/90">{seg.translation}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <div ref={bottomRef} />
+      </div>
+    </div>
+  );
+}
