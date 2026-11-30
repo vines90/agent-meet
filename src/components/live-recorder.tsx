@@ -6,14 +6,18 @@ import {
   Copy,
   Download,
   Headphones,
+  HelpCircle,
   Languages,
   Mic,
+  MicOff,
+  RotateCw,
   Sparkles,
   Square,
   Volume2,
 } from "lucide-react";
 import type { MeetingMinutes } from "@/db/schema";
 import {
+  CaptureError,
   PauseSegmenter,
   startAudioCapture,
   type AudioCapture,
@@ -52,6 +56,54 @@ function formatMs(ms: number) {
   return `${mm}:${ss}`;
 }
 
+const HINTS: Record<string, { title: string; steps?: string[] }> = {
+  "mic-denied": {
+    title: "麦克风权限被拒绝",
+    steps: [
+      "点击浏览器地址栏左侧的锁形图标（或摄像机图标）",
+      "将「麦克风」一项改为「允许」，然后刷新本页面",
+      "macOS 用户还需到「系统设置 → 隐私与安全性 → 麦克风」勾选浏览器",
+      "若之前误点了「阻止」，需在「网站设置 → 麦克风」中移除该站点的阻止记录",
+    ],
+  },
+  "mic-not-found": {
+    title: "未检测到麦克风",
+    steps: ["确认已连接麦克风或耳机", "在系统声音设置中检查输入设备是否被选中、是否静音"],
+  },
+  "mic-busy": {
+    title: "麦克风被其他程序占用",
+    steps: ["关闭腾讯会议 / Zoom / 微信语音等正在使用麦克风的程序", "然后重新尝试录音"],
+  },
+  "display-no-audio": {
+    title: "没有勾选共享音频",
+    steps: [
+      "重新点击「开始录音」",
+      "在弹出的选择框中选中要录制的会议标签页",
+      "务必勾选左下角「同时分享标签页音频」再点「分享」",
+    ],
+  },
+  "display-denied": {
+    title: "已取消共享或权限被拒",
+    steps: ["重新点击「开始录音」并允许共享", "如需录制线上会议，请选择会议所在标签页并勾选音频"],
+  },
+  "display-unsupported": {
+    title: "当前浏览器不支持共享音频",
+    steps: ["请使用桌面版 Chrome 或 Edge", "或改用「仅麦克风」模式（适合外放会议）"],
+  },
+  "insecure-context": {
+    title: "需要 HTTPS 环境",
+    steps: ["请通过 https:// 地址访问本页面", "本地开发时 localhost 视为安全上下文，可直接使用"],
+  },
+  unsupported: {
+    title: "浏览器不支持录音",
+    steps: ["请升级到最新版 Chrome / Edge / Safari", "并确认通过 HTTPS 打开页面"],
+  },
+};
+
+function permissionHintFor(code: string | null) {
+  return code ? HINTS[code] : undefined;
+}
+
 export function LiveRecorder({
   initialMeeting,
   initialSegments,
@@ -70,6 +122,7 @@ export function LiveRecorder({
   const [generatingMinutes, setGeneratingMinutes] = useState(false);
   const [retranslating, setRetranslating] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const captureRef = useRef<AudioCapture | null>(null);
   const segmenterRef = useRef<PauseSegmenter | null>(null);
@@ -80,6 +133,26 @@ export function LiveRecorder({
     targetLang: initialMeeting.targetLang,
   });
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  // 录音前预检：若麦克风权限已被永久拒绝，提前给出指引，避免用户点了才失败
+  const [micPermission, setMicPermission] = useState<PermissionState | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (!navigator.permissions?.query) return;
+        const status = await navigator.permissions.query({ name: "microphone" as PermissionName });
+        if (cancelled) return;
+        setMicPermission(status.state);
+        status.onchange = () => setMicPermission(status.state);
+      } catch {
+        // 部分浏览器不支持 microphone 权限查询，忽略
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     optsRef.current = {
@@ -114,6 +187,7 @@ export function LiveRecorder({
   async function startRec() {
     if (recording || meeting.status === "ended") return;
     setError(null);
+    setErrorCode(null);
     try {
       const seg = new PauseSegmenter((wav, startMs) => {
         seqRef.current += 1;
@@ -144,6 +218,7 @@ export function LiveRecorder({
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "启动录音失败");
+      setErrorCode(err instanceof CaptureError ? err.code : "unknown");
     }
   }
 
@@ -340,14 +415,22 @@ export function LiveRecorder({
             )}
 
             {!isEnded && !recording && (
-              <button
-                type="button"
-                onClick={startRec}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-teal-800"
-              >
-                <Mic className="h-4 w-4" />
-                开始录音
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={startRec}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-teal-800"
+                >
+                  <Mic className="h-4 w-4" />
+                  开始录音
+                </button>
+                {micPermission === "denied" && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800">
+                    <MicOff className="h-3 w-3" />
+                    麦克风权限已被阻止，需先在浏览器中允许
+                  </span>
+                )}
+              </div>
             )}
 
             {recording && (
@@ -413,8 +496,64 @@ export function LiveRecorder({
         </div>
 
         {error && (
-          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-            {error}
+          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3.5">
+            <div className="flex items-start gap-2.5">
+              <MicOff className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-semibold text-red-800">
+                  {permissionHintFor(errorCode)?.title ?? "录音启动失败"}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-red-700">{error}</p>
+
+                {permissionHintFor(errorCode)?.steps && (
+                  <ol className="mt-2 list-inside list-decimal space-y-1 text-xs leading-relaxed text-red-700/90">
+                    {permissionHintFor(errorCode)!.steps!.map((s) => (
+                      <li key={s}>{s}</li>
+                    ))}
+                  </ol>
+                )}
+
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setErrorCode(null);
+                      void startRec();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-red-700"
+                  >
+                    <RotateCw className="h-3 w-3" />
+                    重新尝试
+                  </button>
+                  {errorCode === "mic-denied" && (
+                    <a
+                      href="https://support.google.com/chrome/answer/2693767"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2.5 py-1 text-[11.5px] font-medium text-red-700 hover:bg-red-50"
+                    >
+                      <HelpCircle className="h-3 w-3" />
+                      如何开启麦克风权限
+                    </a>
+                  )}
+                  {(errorCode === "display-no-audio" || errorCode === "display-denied") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCaptureMode("mic");
+                        setError(null);
+                        setErrorCode(null);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2.5 py-1 text-[11.5px] font-medium text-red-700 hover:bg-red-50"
+                    >
+                      <Mic className="h-3 w-3" />
+                      改用「仅麦克风」模式
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </div>

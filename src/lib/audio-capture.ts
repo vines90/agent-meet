@@ -7,6 +7,70 @@ export const SAMPLE_RATE = 16000;
 
 export type CaptureMode = "mic" | "mix";
 
+export type CaptureErrorCode =
+  | "mic-denied"
+  | "mic-not-found"
+  | "mic-busy"
+  | "display-denied"
+  | "display-unsupported"
+  | "display-no-audio"
+  | "insecure-context"
+  | "unsupported"
+  | "unknown";
+
+export class CaptureError extends Error {
+  code: CaptureErrorCode;
+  constructor(code: CaptureErrorCode, message: string) {
+    super(message);
+    this.name = "CaptureError";
+    this.code = code;
+  }
+}
+
+export const MIC_DENIED_MESSAGE =
+  "麦克风权限被拒绝。请点击浏览器地址栏左侧的锁形/摄像机图标 → 将「麦克风」改为「允许」→ 刷新页面后重试。若在 macOS 上，还需到「系统设置 → 隐私与安全性 → 麦克风」中勾选你的浏览器。";
+
+async function readMicPermission(): Promise<PermissionState | null> {
+  try {
+    if (!navigator.permissions?.query) return null;
+    const status = await navigator.permissions.query({ name: "microphone" as PermissionName });
+    return status.state;
+  } catch {
+    // Safari / Firefox 等不支持 microphone 权限查询，交给后续 getUserMedia 判断
+    return null;
+  }
+}
+
+function toCaptureError(err: unknown, kind: "mic" | "display"): CaptureError {
+  const name = err instanceof DOMException ? err.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") {
+    return kind === "mic"
+      ? new CaptureError("mic-denied", MIC_DENIED_MESSAGE)
+      : new CaptureError(
+          "display-denied",
+          "已取消共享或浏览器拒绝了屏幕录制权限。点击「开始录音」重新选择，并允许共享标签页音频。",
+        );
+  }
+  if (name === "NotFoundError" || name === "OverconstrainedError") {
+    return new CaptureError(
+      "mic-not-found",
+      kind === "mic"
+        ? "未检测到可用麦克风。请连接麦克风或耳机，并在系统声音设置中确认输入设备已启用。"
+        : "未找到可共享的音频源。",
+    );
+  }
+  if (name === "NotReadableError" || name === "AbortError") {
+    return new CaptureError(
+      "mic-busy",
+      "麦克风被其他程序占用（如腾讯会议、Zoom、微信语音）。请关闭这些程序后重试。",
+    );
+  }
+  return new CaptureError(
+    "unknown",
+    err instanceof Error ? err.message : "启动录音失败，请刷新页面后重试。",
+  );
+}
+
 export interface AudioCapture {
   mode: CaptureMode;
   stop: () => Promise<void>;
@@ -21,19 +85,43 @@ export async function startAudioCapture(
   mode: CaptureMode,
   onChunk: (pcm: Float32Array, level: number) => void,
 ): Promise<AudioCapture> {
-  if (!navigator.mediaDevices?.getUserMedia) {
-    throw new Error("当前浏览器不支持录音，请使用 Chrome / Edge / Safari 并通过 HTTPS 打开");
+  if (!window.isSecureContext) {
+    throw new CaptureError(
+      "insecure-context",
+      "录音需要 HTTPS 安全上下文。请用 https:// 地址打开本页面（localhost 除外）。",
+    );
   }
 
-  const micStream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new CaptureError(
+      "unsupported",
+      "当前浏览器不支持录音 API。请改用最新版 Chrome / Edge / Safari，并确认通过 HTTPS 打开。",
+    );
+  }
+
+  // 预先检测权限状态，已被永久拒绝时给出可操作指引，而不是抛原始 DOMException
+  const permission = await readMicPermission();
+  if (permission === "denied") {
+    throw new CaptureError("mic-denied", MIC_DENIED_MESSAGE);
+  }
+
+  let micStream: MediaStream;
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch (err) {
+    throw toCaptureError(err, "mic");
+  }
 
   let displayStream: MediaStream | null = null;
   if (mode === "mix") {
     if (!navigator.mediaDevices.getDisplayMedia) {
       micStream.getTracks().forEach((t) => t.stop());
-      throw new Error("当前浏览器不支持采集标签页/系统音频，请使用桌面版 Chrome 或 Edge");
+      throw new CaptureError(
+        "display-unsupported",
+        "当前浏览器不支持采集标签页/系统音频。请使用桌面版 Chrome 或 Edge；若在手机上，请改用「仅麦克风」模式。",
+      );
     }
     try {
       displayStream = await navigator.mediaDevices.getDisplayMedia({
@@ -45,11 +133,15 @@ export async function startAudioCapture(
       if (displayStream.getAudioTracks().length === 0) {
         displayStream.getTracks().forEach((t) => t.stop());
         micStream.getTracks().forEach((t) => t.stop());
-        throw new Error("未勾选「同时分享标签页音频 / 系统音频」，请重新选择并勾选音频");
+        throw new CaptureError(
+          "display-no-audio",
+          "没有勾选「同时分享标签页音频 / 系统音频」。请重新点击「开始录音」，在弹出的选择框底部勾选「分享音频」，然后选择要录制的会议标签页。",
+        );
       }
     } catch (err) {
+      if (err instanceof CaptureError) throw err;
       micStream.getTracks().forEach((t) => t.stop());
-      throw err;
+      throw toCaptureError(err, "display");
     }
   }
 
