@@ -353,10 +353,17 @@ export function assignSpeakerByVoiceprint(
     }
   }
 
-  const matchThreshold = speechSec >= 2.0 ? 0.86 : speechSec >= 1.0 ? 0.83 : 0.78;
-  const newSpeakerThreshold = 0.82;
+  const matchThreshold = speechSec >= 2.0 ? 0.9 : speechSec >= 1.0 ? 0.88 : 0.86;
+  const newSpeakerThreshold = 0.86;
 
-  if (bestScore >= matchThreshold) {
+  // 音高门控：基频差过大时（男女或音色差异明显）强制判定为不同说话人，
+  // 避免 MFCC 均值把音色相近但基频不同的两人合并。门限取 0.35（log2 尺度，约 ±27%），
+  // 留足同一人情绪/音量波动空间。
+  const pitchOf = (v: readonly number[]) => v[30] ?? 0;
+  const pitchGap = Math.abs(pitchOf(vector) - pitchOf(centroids[bestIdx]!.v));
+  const pitchConflict = pitchGap > 0.35;
+
+  if (bestScore >= matchThreshold && !pitchConflict) {
     const target = centroids[bestIdx]!;
     const w = Math.min(speechSec / (target.sec + speechSec), 0.3);
     let norm = 0;
@@ -371,7 +378,7 @@ export function assignSpeakerByVoiceprint(
     return { speaker: target.label, centroids };
   }
 
-  if (bestScore < newSpeakerThreshold && speechSec >= 0.75 && centroids.length < MAX_SPEAKERS) {
+  if ((bestScore < newSpeakerThreshold || pitchConflict) && speechSec >= 0.75 && centroids.length < MAX_SPEAKERS) {
     const used = new Set(centroids.map((c) => c.label));
     let idx = centroids.length;
     while (used.has(labelFor(idx))) idx += 1;
@@ -380,7 +387,8 @@ export function assignSpeakerByVoiceprint(
     return { speaker: label, centroids };
   }
 
-  const chosen = bestScore >= 0.72 ? centroids[bestIdx]!.label : (fallbackSpeaker ?? centroids[bestIdx]!.label);
+  const chosen =
+    !pitchConflict && bestScore >= 0.72 ? centroids[bestIdx]!.label : (fallbackSpeaker ?? centroids[bestIdx]!.label);
   return { speaker: chosen, centroids };
 }
 
