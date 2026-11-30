@@ -335,81 +335,90 @@ export function LiveRecorder({
   return (
     <div className="space-y-4">
       {/* 顶部控制栏 */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="rounded-xl border border-[#2E3038] bg-[#1F2027] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <span
-                className={`inline-block h-2.5 w-2.5 rounded-full ${
-                  recording ? "animate-pulse bg-red-500" : isEnded ? "bg-slate-400" : "bg-teal-500"
+                className={`inline-block h-2 w-2 rounded-full ${
+                  recording ? "animate-pulse bg-lime" : isEnded ? "bg-graphite" : "bg-lime"
                 }`}
               />
-              <h1 className="truncate text-lg font-semibold text-slate-900">{meeting.title}</h1>
+              <h1 className="st-display truncate text-[24px] leading-tight text-bone">
+                {meeting.title}
+              </h1>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-1 text-[12px] text-graphite">
               {recording
                 ? captureMode === "mix"
-                  ? "双路混录中（麦克风 + 标签页/系统音频）· AI Agent 可通过 MCP 实时读取"
-                  : "麦克风录音中 · AI Agent 可通过 MCP 实时读取"
+                  ? "双路混录中（麦克风 + 标签页音频）· Agent 可通过 MCP 实时读取"
+                  : "麦克风录音中 · Agent 可通过 MCP 实时读取"
                 : isEnded
                   ? "会议已结束"
-                  : "就绪 · 点击下方按钮开始录音，AI Agent 可实时同步阅读逐字稿"}
+                  : "就绪 · 开始录音后 Agent 可实时同步阅读逐字稿"}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-medium text-slate-700">
+            <span
+              className="rounded-md bg-[#0C0D10] px-2.5 py-1 text-[12px] text-lime"
+              style={{ fontFamily: "var(--st-font-mono)" }}
+            >
               {formatMs(elapsedMs)}
             </span>
             {pending > 0 && (
-              <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs text-amber-700">
-                识别队列 {pending}
+              <span className="rounded-md bg-lime/12 px-2.5 py-1 text-[11px] text-lime">
+                队列 {pending}
               </span>
             )}
             <button
               type="button"
               onClick={copyShareLink}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#3A3C44] px-3 py-1.5 text-[12px] text-[#B4B6AF] transition-colors hover:border-graphite hover:text-bone"
             >
-              {copiedLink ? <Check className="h-3.5 w-3.5 text-teal-600" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedLink ? "已复制链接" : "复制录音链接"}
+              {copiedLink ? <Check className="h-3 w-3 text-lime" /> : <Copy className="h-3 w-3" />}
+              {copiedLink ? "已复制" : "录音链接"}
             </button>
             <button
               type="button"
               onClick={exportMarkdown}
               disabled={segments.length === 0}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#3A3C44] px-3 py-1.5 text-[12px] text-[#B4B6AF] transition-colors hover:border-graphite hover:text-bone disabled:opacity-40"
             >
-              <Download className="h-3.5 w-3.5" />
-              导出 MD
+              <Download className="h-3 w-3" />
+              导出
             </button>
           </div>
         </div>
 
-        {/* 采集模式 + 录音主操作 + 实时翻译 */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+        {/* 采集模式 + 主操作 + 翻译 */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#2E3038] pt-4">
           <div className="flex flex-wrap items-center gap-2">
             {!recording && !isEnded && (
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+              <div className="inline-flex rounded-full border border-[#3A3C44] p-0.5 text-[12px]">
                 <button
                   type="button"
                   onClick={() => setCaptureMode("mic")}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
-                    captureMode === "mic" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 transition-colors ${
+                    captureMode === "mic"
+                      ? "bg-bone font-medium text-void"
+                      : "text-[#B4B6AF] hover:text-bone"
                   }`}
                 >
-                  <Mic className="h-3.5 w-3.5" />
+                  <Mic className="h-3 w-3" />
                   仅麦克风
                 </button>
                 <button
                   type="button"
                   onClick={() => setCaptureMode("mix")}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
-                    captureMode === "mix" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 transition-colors ${
+                    captureMode === "mix"
+                      ? "bg-bone font-medium text-void"
+                      : "text-[#B4B6AF] hover:text-bone"
                   }`}
                 >
-                  <Headphones className="h-3.5 w-3.5" />
-                  双路混录（戴耳机开会）
+                  <Headphones className="h-3 w-3" />
+                  双路混录
                 </button>
               </div>
             )}
@@ -419,15 +428,15 @@ export function LiveRecorder({
                 <button
                   type="button"
                   onClick={startRec}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-teal-800"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-lime px-4 py-2 text-[13px] font-semibold text-void transition-opacity hover:opacity-88"
                 >
-                  <Mic className="h-4 w-4" />
+                  <Mic className="h-3.5 w-3.5" />
                   开始录音
                 </button>
                 {micPermission === "denied" && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-700/60 bg-amber-950/40 px-2.5 py-1 text-[11px] text-amber-300">
                     <MicOff className="h-3 w-3" />
-                    麦克风权限已被阻止，需先在浏览器中允许
+                    麦克风权限已阻止
                   </span>
                 )}
               </div>
@@ -438,16 +447,16 @@ export function LiveRecorder({
                 <button
                   type="button"
                   onClick={() => void stopRec(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-red-700"
                 >
-                  <Square className="h-3.5 w-3.5 fill-current" />
+                  <Square className="h-3 w-3 fill-current" />
                   结束会议
                 </button>
-                <div className="flex items-center gap-1.5 pl-1">
-                  <Volume2 className="h-4 w-4 text-teal-600" />
-                  <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-200">
+                <div className="flex items-center gap-2 pl-1">
+                  <Volume2 className="h-3.5 w-3.5 text-lime" />
+                  <div className="h-1.5 w-24 overflow-hidden rounded-full bg-[#2E3038]">
                     <div
-                      className="h-full bg-teal-600 transition-all duration-75"
+                      className="h-full bg-lime transition-all duration-75"
                       style={{ width: `${Math.round(level * 100)}%` }}
                     />
                   </div>
@@ -459,22 +468,22 @@ export function LiveRecorder({
               type="button"
               onClick={handleGenerateMinutes}
               disabled={generatingMinutes || segments.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-800 transition hover:bg-teal-100 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-full border border-lime/40 bg-lime/10 px-3 py-2 text-[12px] font-medium text-lime transition-colors hover:bg-lime/18 disabled:opacity-40"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              {generatingMinutes ? "生成纪要中…" : meeting.minutes ? "重新生成纪要" : "生成 AI 纪要"}
+              <Sparkles className="h-3 w-3" />
+              {generatingMinutes ? "生成中…" : meeting.minutes ? "重新生成纪要" : "生成纪要"}
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
+          <div className="flex items-center gap-2.5">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-[#B4B6AF]">
               <input
                 type="checkbox"
                 checked={meeting.translateEnabled}
                 onChange={(e) => void updateLang(e.target.checked, meeting.targetLang)}
-                className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+                className="h-3.5 w-3.5 rounded border-[#3A3C44] bg-[#0C0D10] accent-lime"
               />
-              <Languages className="h-3.5 w-3.5" />
+              <Languages className="h-3 w-3" />
               实时翻译
             </label>
             {meeting.translateEnabled && (
@@ -482,7 +491,7 @@ export function LiveRecorder({
                 value={meeting.targetLang}
                 onChange={(e) => void updateLang(true, e.target.value)}
                 disabled={retranslating}
-                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
+                className="rounded-full border border-[#3A3C44] bg-[#0C0D10] px-2.5 py-1 text-[11.5px] text-[#B4B6AF] outline-none"
               >
                 {LANG_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -491,22 +500,22 @@ export function LiveRecorder({
                 ))}
               </select>
             )}
-            {retranslating && <span className="text-xs text-teal-700">翻译中…</span>}
+            {retranslating && <span className="text-[11px] text-lime">翻译中…</span>}
           </div>
         </div>
 
         {error && (
-          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3.5">
+          <div className="mt-3 rounded-lg border border-red-900/60 bg-red-950/40 p-3.5">
             <div className="flex items-start gap-2.5">
-              <MicOff className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <MicOff className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
               <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold text-red-800">
+                <p className="text-[13px] font-semibold text-red-300">
                   {permissionHintFor(errorCode)?.title ?? "录音启动失败"}
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-red-700">{error}</p>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-red-200/80">{error}</p>
 
                 {permissionHintFor(errorCode)?.steps && (
-                  <ol className="mt-2 list-inside list-decimal space-y-1 text-xs leading-relaxed text-red-700/90">
+                  <ol className="mt-2 list-inside list-decimal space-y-1 text-[11.5px] leading-relaxed text-red-200/70">
                     {permissionHintFor(errorCode)!.steps!.map((s) => (
                       <li key={s}>{s}</li>
                     ))}
@@ -521,7 +530,7 @@ export function LiveRecorder({
                       setErrorCode(null);
                       void startRec();
                     }}
-                    className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-red-700"
+                    className="inline-flex items-center gap-1 rounded-full bg-lime px-2.5 py-1 text-[11.5px] font-semibold text-void hover:opacity-88"
                   >
                     <RotateCw className="h-3 w-3" />
                     重新尝试
@@ -531,10 +540,10 @@ export function LiveRecorder({
                       href="https://support.google.com/chrome/answer/2693767"
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2.5 py-1 text-[11.5px] font-medium text-red-700 hover:bg-red-50"
+                      className="inline-flex items-center gap-1 rounded-full border border-red-900/60 px-2.5 py-1 text-[11.5px] text-red-300 hover:bg-red-950/60"
                     >
                       <HelpCircle className="h-3 w-3" />
-                      如何开启麦克风权限
+                      权限帮助
                     </a>
                   )}
                   {(errorCode === "display-no-audio" || errorCode === "display-denied") && (
@@ -545,10 +554,10 @@ export function LiveRecorder({
                         setError(null);
                         setErrorCode(null);
                       }}
-                      className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2.5 py-1 text-[11.5px] font-medium text-red-700 hover:bg-red-50"
+                      className="inline-flex items-center gap-1 rounded-full border border-red-900/60 px-2.5 py-1 text-[11.5px] text-red-300 hover:bg-red-950/60"
                     >
                       <Mic className="h-3 w-3" />
-                      改用「仅麦克风」模式
+                      改用仅麦克风
                     </button>
                   )}
                 </div>
@@ -561,38 +570,51 @@ export function LiveRecorder({
       {/* 纪要卡片 */}
       {meeting.minutes && <MinutesCard minutes={meeting.minutes} />}
 
-      {/* 实时双语逐字稿流 */}
-      <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">
-            实时逐字稿（{segments.length} 段）
+      {/* 逐字稿流 */}
+      <div className="overflow-hidden rounded-xl border border-[#2E3038]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2E3038] px-5 py-3.5">
+          <h2 className="text-[13px] font-medium text-bone">
+            逐字稿
+            <span className="ml-2 text-graphite" style={{ fontFamily: "var(--st-font-mono)" }}>
+              {segments.length}
+            </span>
           </h2>
-          <span className="text-xs text-slate-400">点击说话人标签可改名或合并声纹</span>
+          <span className="text-[11px] text-graphite">点说话人标签可改名或合并</span>
         </div>
 
         {segments.length === 0 ? (
-          <div className="px-6 py-16 text-center text-sm text-slate-400">
-            {recording
-              ? "正在收音，说完一句话停顿片刻即可看到实时转写与双语翻译…"
-              : "点击上方「开始录音」按钮开始采集会议声音"}
+          <div className="px-6 py-16 text-center">
+            <p className="text-[13px] text-graphite">
+              {recording
+                ? "正在收音，说完一句停顿片刻就会出现转写与译文…"
+                : "点击「开始录音」开始采集会议声音"}
+            </p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div>
             {segments.map((seg) => (
-              <div key={seg.seq} className="px-4 py-3.5 transition hover:bg-slate-50/70">
-                <div className="mb-1.5 flex items-center gap-2">
+              <div
+                key={seg.seq}
+                className="border-b border-[#2E3038] px-5 py-4 transition-colors last:border-b-0 hover:bg-[#1A1B21]"
+              >
+                <div className="mb-2 flex items-center gap-2.5">
                   <SpeakerRenameBadge
                     speaker={seg.speaker ?? "说话人1"}
                     existingSpeakers={existingSpeakers}
                     onRename={handleRenameSpeaker}
                   />
-                  <span className="font-mono text-[11px] text-slate-400">
+                  <span
+                    className="text-[10.5px] text-graphite"
+                    style={{ fontFamily: "var(--st-font-mono)" }}
+                  >
                     {formatMs(seg.startMs)}
                   </span>
                 </div>
-                <p className="text-sm leading-relaxed text-slate-900">{seg.text}</p>
+                <p className="text-[13.5px] leading-[1.75] text-bone">{seg.text}</p>
                 {seg.translation && (
-                  <p className="mt-1 text-sm leading-relaxed text-teal-800/90">{seg.translation}</p>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.75] text-lime/85">
+                    {seg.translation}
+                  </p>
                 )}
               </div>
             ))}

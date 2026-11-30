@@ -2,19 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const PALETTE = [
-  "bg-teal-50 text-teal-800 border-teal-200",
-  "bg-indigo-50 text-indigo-800 border-indigo-200",
-  "bg-amber-50 text-amber-800 border-amber-200",
-  "bg-rose-50 text-rose-800 border-rose-200",
-  "bg-sky-50 text-sky-800 border-sky-200",
-  "bg-violet-50 text-violet-800 border-violet-200",
+const BADGE_STYLES = [
+  { bg: "rgba(200,255,46,0.14)", fg: "#C8FF2E", border: "rgba(200,255,46,0.35)" },
+  { bg: "rgba(244,245,240,0.10)", fg: "#F4F5F0", border: "rgba(244,245,240,0.28)" },
+  { bg: "rgba(138,141,148,0.16)", fg: "#B4B6AF", border: "rgba(138,141,148,0.38)" },
 ];
 
-export function speakerBadgeClass(speaker: string) {
+export function speakerBadgeStyle(speaker: string) {
   let hash = 0;
   for (let i = 0; i < speaker.length; i += 1) hash = (hash * 31 + speaker.charCodeAt(i)) >>> 0;
-  return PALETTE[hash % PALETTE.length]!;
+  return BADGE_STYLES[hash % BADGE_STYLES.length]!;
 }
 
 export function SpeakerRenameBadge({
@@ -58,15 +55,23 @@ export function SpeakerRenameBadge({
   }
 
   if (!editing) {
+    const s = speakerBadgeStyle(speaker);
     return (
       <button
         type="button"
         onClick={() => setEditing(true)}
         disabled={saving}
         title="点击修改说话人名字（改为已有名字可自动合并声纹）"
-        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition hover:opacity-85 ${speakerBadgeClass(speaker)}`}
+        className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-80"
+        style={{
+          background: s.bg,
+          color: s.fg,
+          border: `1px solid ${s.border}`,
+          fontFamily: "var(--st-font-mono)",
+          letterSpacing: "0.04em",
+        }}
       >
-        <span>{saving ? "保存中…" : speaker}</span>
+        {saving ? "保存中…" : speaker}
       </button>
     );
   }
@@ -74,7 +79,7 @@ export function SpeakerRenameBadge({
   const mergeCandidates = existingSpeakers.filter((s) => s !== speaker);
 
   return (
-    <span className="relative inline-flex items-center gap-1">
+    <span className="relative inline-flex items-center">
       <input
         ref={inputRef}
         value={value}
@@ -89,12 +94,12 @@ export function SpeakerRenameBadge({
           }
         }}
         onBlur={() => void commit()}
-        className="w-28 rounded border border-teal-500 bg-white px-2 py-0.5 text-xs text-slate-900 outline-none"
+        className="w-28 rounded border border-lime bg-[#0C0D10] px-2 py-0.5 text-[11px] text-bone outline-none"
         placeholder="输入姓名"
       />
       {mergeCandidates.length > 0 && (
-        <span className="absolute left-0 top-7 z-30 flex min-w-40 flex-col rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg">
-          <span className="px-1.5 py-0.5 text-[10px] text-slate-400">或合并到已有说话人</span>
+        <span className="absolute left-0 top-7 z-30 flex min-w-40 flex-col rounded-lg border border-[#3A3C44] bg-[#1F2027] p-1.5 shadow-xl">
+          <span className="px-1.5 py-0.5 text-[10px] text-graphite">或合并到已有说话人</span>
           {mergeCandidates.map((cand) => (
             <button
               key={cand}
@@ -103,7 +108,7 @@ export function SpeakerRenameBadge({
                 e.preventDefault();
                 void commit(cand);
               }}
-              className="rounded px-2 py-1 text-left text-xs text-slate-700 hover:bg-slate-100"
+              className="rounded px-2 py-1 text-left text-[11px] text-[#B4B6AF] hover:bg-[#2A2C33] hover:text-bone"
             >
               合并到「{cand}」
             </button>

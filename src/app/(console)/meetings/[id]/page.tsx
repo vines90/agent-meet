@@ -17,12 +17,12 @@ export default async function MeetingDetailPage({ params }: { params: Promise<{ 
   const segments = await meetingsSvc.listSegments(session.workspaceId, m.id);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
+        className="inline-flex items-center gap-1.5 text-[12px] text-graphite transition-colors hover:text-bone"
       >
-        <ArrowLeft className="h-3.5 w-3.5" />
+        <ArrowLeft className="h-3 w-3" />
         返回会议列表
       </Link>
 

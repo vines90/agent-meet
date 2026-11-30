@@ -2,14 +2,26 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { KeyRound, LayoutDashboard, LogOut, Radio, Webhook, BookOpen } from "lucide-react";
+import { BookOpen, KeyRound, LayoutDashboard, LogOut, Webhook } from "lucide-react";
 
 const NAV = [
-  { href: "/dashboard", label: "会议列表", icon: LayoutDashboard },
-  { href: "/keys", label: "API Key & MCP", icon: KeyRound },
+  { href: "/dashboard", label: "会议", icon: LayoutDashboard },
+  { href: "/keys", label: "API Key", icon: KeyRound },
   { href: "/webhooks", label: "Webhooks", icon: Webhook },
-  { href: "/docs", label: "接入文档", icon: BookOpen },
+  { href: "/docs", label: "文档", icon: BookOpen },
 ];
+
+function Mark({ size = 22 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 200 200" width={size} height={size} aria-hidden>
+      <path
+        fill="#FFFFFF"
+        d="M37.95 143.86 Q34.95 143.86 36.7 141.42 L89.19 68.29 Q90.94 65.86 93.94 65.86 L115.65 65.86 Q118.65 65.86 119.86 68.61 L128.81 89.11 Q130.01 91.86 127.01 91.86 L105.3 91.86 Q102.3 91.86 101.9 90.95 L101.82 90.77 Q101.43 89.86 99.68 92.29 L77.33 123.42 Q75.58 125.86 78.58 125.86 L141.86 125.86 Q144.86 125.86 146.06 128.61 L162.88 167.11 Q164.08 169.86 161.08 169.86 L139.37 169.86 Q136.37 169.86 135.17 167.11 L126.21 146.61 Q125.01 143.86 122.01 143.86 Z M103.47 102.29 Q105.22 99.86 108.22 99.86 L130.51 99.86 Q133.51 99.86 134.71 102.61 L140.17 115.11 Q141.37 117.86 138.37 117.86 L95.29 117.86 Q92.29 117.86 94.04 115.42 Z M27.45 154.29 Q29.2 151.86 32.2 151.86 L94.91 151.86 Q97.91 151.86 96.16 154.29 L86.74 167.42 Q84.99 169.86 81.99 169.86 L19.28 169.86 Q16.28 169.86 18.03 167.42 Z"
+      />
+      <path fill="#C8FF2E" d="M94.01 44 A13.86 13.86 0 1 0 121.73 44 A13.86 13.86 0 1 0 94.01 44 Z" />
+    </svg>
+  );
+}
 
 export function ConsoleShell({
   user,
@@ -28,15 +40,13 @@ export function ConsoleShell({
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg)]">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-          <div className="flex items-center gap-6">
-            <Link href="/dashboard" className="flex items-center gap-2 font-semibold text-slate-900">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-700 text-white">
-                <Radio className="h-4 w-4" />
-              </span>
-              <span>AgentMeet</span>
+    <div className="min-h-screen bg-void text-bone">
+      <header className="sticky top-0 z-40 border-b border-[#2E3038] bg-void/92 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between px-6">
+          <div className="flex items-center gap-9">
+            <Link href="/dashboard" className="flex items-center gap-2.5">
+              <Mark />
+              <span className="st-latin text-[14px] text-bone">agentmeet</span>
             </Link>
             <nav className="hidden items-center gap-1 md:flex">
               {NAV.map((item) => {
@@ -46,13 +56,13 @@ export function ConsoleShell({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] transition-colors ${
                       active
-                        ? "bg-teal-50 text-teal-800"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        ? "bg-[#1F2027] text-bone"
+                        : "text-graphite hover:bg-[#1F2027]/70 hover:text-bone"
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-[15px] w-[15px]" strokeWidth={1.7} />
                     {item.label}
                   </Link>
                 );
@@ -60,21 +70,21 @@ export function ConsoleShell({
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden text-xs text-slate-500 sm:inline">{user.email}</span>
+          <div className="flex items-center gap-4">
+            <span className="hidden text-[12px] text-graphite sm:inline">{user.email}</span>
             <button
               type="button"
               onClick={logout}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#3A3C44] px-3 py-1.5 text-[12px] text-[#B4B6AF] transition-colors hover:border-graphite hover:text-bone"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3 w-3" />
               退出
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-[1180px] px-6 py-9">{children}</main>
     </div>
   );
 }

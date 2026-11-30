@@ -34,12 +34,16 @@ export const metadata: Metadata = {
     description: "一段 MCP 配置，让 Agent 真正听懂会议。",
   },
   robots: { index: true, follow: true },
+  icons: {
+    icon: [{ url: "/brand/logo/steplan-favicon.svg", type: "image/svg+xml" }],
+    shortcut: ["/brand/logo/steplan-favicon.svg"],
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body className="min-h-screen bg-white text-slate-900 antialiased">{children}</body>
+      <body className="min-h-screen bg-void text-bone antialiased">{children}</body>
     </html>
   );
 }
