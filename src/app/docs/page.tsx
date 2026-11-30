@@ -159,7 +159,40 @@ export default function DocsPage() {
         </section>
 
         <section className="mt-10">
-          <h2 className="text-[19px] font-bold text-slate-900">4. Webhook 事件与验签</h2>
+          <h2 className="text-[19px] font-bold text-slate-900">4. 对话流内录音卡片（MCP Apps）</h2>
+          <p className="mt-2 text-[14px] leading-relaxed text-slate-600">
+            服务端已实现 MCP Apps 扩展：所有会议类工具都带{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[12.5px]">
+              _meta.ui.resourceUri
+            </code>
+            ，并在{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[12.5px]">resources/list</code>{" "}
+            中暴露{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[12.5px]">
+              ui://agent-meet/recorder.html
+            </code>
+            （MIME 为{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[12.5px]">
+              text/html;profile=mcp-app
+            </code>
+            ）。支持该扩展的客户端（如 Claude）会把工具结果渲染成可交互卡片，而不是一坨 JSON。
+          </p>
+          <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-[13px] leading-relaxed text-slate-700">
+            <p className="font-semibold text-slate-900">卡片内可直接操作：</p>
+            <ul className="mt-1.5 list-inside list-disc space-y-1">
+              <li>查看会议状态、时长、说话人数量与最近逐字稿（含译文）</li>
+              <li>一键打开免登录录音页（通过 ui/open-link）</li>
+              <li>刷新逐字稿、生成 AI 纪要（卡片内直接调 tools/call）</li>
+              <li>「让 Agent 分析」把当前逐字稿整理成 prompt 发回对话（ui/message）</li>
+            </ul>
+            <p className="mt-2 text-slate-500">
+              不支持 MCP Apps 的客户端会自动降级为可读的 Markdown 卡片，仍然是结构化信息而非原始 JSON。
+            </p>
+          </div>
+        </section>
+
+        <section className="mt-10">
+          <h2 className="text-[19px] font-bold text-slate-900">5. Webhook 事件与验签</h2>
           <p className="mt-2 text-[14px] leading-relaxed text-slate-600">
             共三类事件：<code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[12.5px]">segment.created</code>、
             <code className="ml-1 rounded bg-slate-100 px-1 py-0.5 font-mono text-[12.5px]">meeting.ended</code>、

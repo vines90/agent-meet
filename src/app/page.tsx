@@ -8,6 +8,7 @@ import {
   Headphones,
   KeyRound,
   Languages,
+  MessageSquare,
   Mic,
   Plug,
   Radio,
@@ -59,6 +60,11 @@ const MCP_CONSOLE = `> initialize
 ] }`;
 
 const FEATURES = [
+  {
+    icon: MessageSquare,
+    title: "对话流内直接出卡片",
+    desc: "基于 MCP Apps 扩展，Agent 调用工具后对话里直接渲染可交互录音卡片：看实时逐字稿、开录音页、生成纪要、让 Agent 分析，都不用离开对话。",
+  },
   {
     icon: Headphones,
     title: "双路混录，戴耳机也能全录",
