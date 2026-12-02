@@ -61,6 +61,22 @@ npm run dev
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · PostgreSQL (Drizzle ORM) · DeepSeek (ASR / translation / minutes) · Deployed on Vercel
 
+## About Steplan
+
+AgentMeet is built by **[Steplan](https://steplan.ai)**.
+
+> Send only what matters.
+
+Steplan is an AI team rooted on the front line of traditional manufacturing in Shunde, Foshan, China, and a team that rebuilds foreign trade with AI: we run our own export business and several B2B export websites, while building AI products and AI training for foreign trade, and offering FDE (Forward Deployed Engineer) on-site AI deployment for traditional industrial and trading companies. AgentMeet grew out of our own client communication: export negotiations and cross-language meetings call for infrastructure that lets an agent listen in directly.
+
+| Product | Website | In one line |
+|---|---|---|
+| AgentMeet | [agent-meeting.steplan.ai](https://agent-meeting.steplan.ai/en) | Real-time meeting ears for any AI agent (this project) |
+| sohobot | [sohobot.cc](https://sohobot.cc) | A team of AI agents that finds customers for you |
+| Step 1 | [s1.steplan.io](https://s1.steplan.io) | AI customer service for export sites — one line of code, free to use |
+
+Website: <https://steplan.ai>
+
 ## License
 
 [MIT](./LICENSE) © LIYANG (Steplan)

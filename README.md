@@ -61,6 +61,22 @@ npm run dev
 
 Next.js 16（App Router）· React 19 · TypeScript · Tailwind CSS 4 · PostgreSQL（Drizzle ORM）· DeepSeek（ASR / 翻译 / 纪要）· 部署于 Vercel
 
+## 关于阶梯计划
+
+AgentMeet 由 **[阶梯计划（Steplan）](https://steplan.ai)** 出品。
+
+> 只带最核心的，去最远的地方。
+
+阶梯计划是一支扎根佛山顺德传统制造业一线的 AI 团队，也是「一支用 AI 重做外贸的团队」：自己经营外贸业务、运营多家 B2B 外贸独立站，同时做 AI 外贸产品、AI 外贸培训，以及面向传统工贸企业的 FDE（Forward Deployed Engineer，驻场 AI 落地工程）。AgentMeet 来自我们自己的客户沟通场景：外贸谈判、跨语言会议，需要一个能让 Agent 直接「听会」的基础设施。
+
+| 产品 | 网址 | 一句话 |
+|---|---|---|
+| AgentMeet | [agent-meeting.steplan.ai](https://agent-meeting.steplan.ai) | 给任何 AI Agent 装上实时会议耳朵（本项目） |
+| sohobot | [sohobot.cc](https://sohobot.cc) | 一支 AI 智能体团队，帮你找客户 |
+| Step 1 | [s1.steplan.io](https://s1.steplan.io) | 外贸 AI 客服，一行代码嵌入独立站，免费用 |
+
+官网：<https://steplan.ai>
+
 ## 许可证
 
 [MIT](./LICENSE) © LIYANG (Steplan)
