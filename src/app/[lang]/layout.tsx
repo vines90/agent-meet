@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import "../globals.css";
 import { getI18n } from "@/lib/i18n/server";
 import { I18nProvider } from "@/lib/i18n/client";
@@ -52,6 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={HTML_LANG[lang]}>
       <body className="min-h-screen bg-void text-bone antialiased">
         <I18nProvider lang={lang}>{children}</I18nProvider>
+        <Analytics />
       </body>
     </html>
   );
