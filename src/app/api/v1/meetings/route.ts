@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authenticateApiKey, getAppUrl } from "@/lib/auth";
 import * as meetingsSvc from "@/lib/meetings";
+import { requestLocale } from "@/lib/i18n/request";
 
 export async function GET(req: Request) {
   const auth = await authenticateApiKey(req);
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
     metadata?: Record<string, unknown>;
   };
 
-  const m = await meetingsSvc.createMeeting(auth.workspaceId, body);
+  const m = await meetingsSvc.createMeeting(auth.workspaceId, { ...body, lang: requestLocale(req) });
   const base = getAppUrl(req);
   return NextResponse.json(
     {

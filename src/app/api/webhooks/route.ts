@@ -3,10 +3,12 @@ import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
 import { getDb, webhooks, type WebhookEvent } from "@/db";
 import { getSessionUser } from "@/lib/auth";
+import { errorText, localizeError } from "@/lib/i18n/errors";
+import { requestLocale } from "@/lib/i18n/request";
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await getSessionUser();
-  if (!session) return NextResponse.json({ error: "未登录" }, { status: 401 });
+  if (!session) return NextResponse.json({ error: errorText("unauthorized", requestLocale(req)) }, { status: 401 });
   const db = getDb();
 
   const list = await db
@@ -20,13 +22,13 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const session = await getSessionUser();
-  if (!session) return NextResponse.json({ error: "未登录" }, { status: 401 });
+  if (!session) return NextResponse.json({ error: errorText("unauthorized", requestLocale(req)) }, { status: 401 });
   const db = getDb();
 
   const body = (await req.json().catch(() => ({}))) as { url?: string; events?: string[] };
   const url = (body.url ?? "").trim();
   if (!url.startsWith("http://") && !url.startsWith("https://")) {
-    return NextResponse.json({ error: "请输入有效的 http(s) Webhook URL" }, { status: 400 });
+    return NextResponse.json({ error: errorText("invalid_webhook_url", requestLocale(req)) }, { status: 400 });
   }
   const validEvents: WebhookEvent[] = ["segment.created", "meeting.ended", "minutes.ready"];
   const requested = Array.isArray(body.events)

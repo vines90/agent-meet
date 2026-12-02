@@ -1,30 +1,36 @@
 "use client";
 
 import type { MeetingMinutes } from "@/db/schema";
+import { useI18n } from "@/lib/i18n/client";
+import { fmt } from "@/lib/i18n";
 
 type Block = { label: string; items: string[]; mark: "dot" | "arrow" | "tri" };
 
 export function MinutesCard({ minutes }: { minutes: MeetingMinutes }) {
+  const { t } = useI18n();
+  const m = t.minutes;
   const blocks: Block[] = (
     [
-      { label: "关键决议", items: minutes.decisions, mark: "dot" },
+      { label: m.decisions, items: minutes.decisions, mark: "dot" },
       {
-        label: "待办行动项",
+        label: m.actions,
         items: minutes.actionItems.map(
-          (a) => `${a.owner ?? "待定"}：${a.text}${a.due ? `（${a.due}）` : ""}`,
+          (a) =>
+          fmt(m.actionLine, { owner: a.owner ?? m.ownerTbd, text: a.text }) +
+          (a.due ? fmt(m.dueWrap, { due: a.due }) : ""),
         ),
         mark: "arrow",
       },
-      { label: "核心诉求", items: minutes.customerNeeds, mark: "dot" },
-      { label: "风险", items: minutes.risks, mark: "tri" },
-      { label: "下一步", items: minutes.nextSteps, mark: "arrow" },
+      { label: m.needs, items: minutes.customerNeeds, mark: "dot" },
+      { label: m.risks, items: minutes.risks, mark: "tri" },
+      { label: m.next, items: minutes.nextSteps, mark: "arrow" },
     ] as Block[]
   ).filter((b) => b.items.length > 0);
 
   return (
     <div className="rounded-xl border border-[#2E3038] bg-[#1F2027] p-6">
       <div className="flex items-center justify-between">
-        <h3 className="st-label text-graphite">MINUTES · AI 纪要</h3>
+        <h3 className="st-label text-graphite">{m.heading}</h3>
         <span className="st-dot h-2 w-2 bg-lime" />
       </div>
 

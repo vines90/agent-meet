@@ -3,6 +3,8 @@ import { and, eq, isNull } from "drizzle-orm";
 import { jwtVerify, SignJWT } from "jose";
 import { cookies } from "next/headers";
 import { apiKeys, getDb, users, workspaces } from "@/db";
+import { AppError } from "./i18n/errors";
+import { getMessages, type Locale } from "./i18n";
 
 const SESSION_COOKIE = "agentmeet_session";
 
@@ -138,6 +140,7 @@ export async function registerUserWithWorkspace(input: {
   email: string;
   password: string;
   name?: string;
+  lang?: Locale;
 }): Promise<{ user: SessionUser; defaultApiKey: string }> {
   const db = getDb();
   const email = input.email.trim().toLowerCase();
@@ -145,7 +148,7 @@ export async function registerUserWithWorkspace(input: {
 
   const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
   if (existing.length > 0) {
-    throw new Error("该邮箱已注册");
+    throw new AppError("email_taken");
   }
 
   const [createdUser] = await db
@@ -160,7 +163,7 @@ export async function registerUserWithWorkspace(input: {
   const [ws] = await db
     .insert(workspaces)
     .values({
-      name: `${name} 的工作区`,
+      name: getMessages(input.lang ?? "zh").meetingDefaults.workspaceName.replace("{name}", name),
       ownerUserId: createdUser!.id,
     })
     .returning();
@@ -168,7 +171,7 @@ export async function registerUserWithWorkspace(input: {
   const key = generateApiKey();
   await db.insert(apiKeys).values({
     workspaceId: ws!.id,
-    name: "默认 Agent Key",
+    name: getMessages(input.lang ?? "zh").meetingDefaults.defaultKey,
     keyPrefix: key.prefix,
     keyHash: key.hash,
   });

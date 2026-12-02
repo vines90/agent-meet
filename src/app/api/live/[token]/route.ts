@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import * as meetingsSvc from "@/lib/meetings";
+import { errorText, localizeError } from "@/lib/i18n/errors";
+import { requestLocale } from "@/lib/i18n/request";
 
-export async function GET(_req: Request, ctx: { params: Promise<{ token: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
   const m = await meetingsSvc.getMeetingByToken(token);
-  if (!m) return NextResponse.json({ error: "会议链接无效或已过期" }, { status: 404 });
+  if (!m) return NextResponse.json({ error: errorText("link_expired", requestLocale(req)) }, { status: 404 });
   const segments = await meetingsSvc.listSegments(m.workspaceId, m.id);
   return NextResponse.json({
     meeting: {
@@ -28,12 +30,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
 export async function PATCH(req: Request, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
   const m = await meetingsSvc.getMeetingByToken(token);
-  if (!m) return NextResponse.json({ error: "会议链接无效" }, { status: 404 });
+  if (!m) return NextResponse.json({ error: errorText("link_invalid", requestLocale(req)) }, { status: 404 });
   const body = (await req.json().catch(() => ({}))) as {
     title?: string;
     translateEnabled?: boolean;
     targetLang?: string;
   };
-  const updated = await meetingsSvc.updateMeeting(m.workspaceId, m.id, body);
+  const updated = await meetingsSvc.updateMeeting(m.workspaceId, m.id, { ...body, lang: requestLocale(req) });
   return NextResponse.json({ meeting: updated });
 }

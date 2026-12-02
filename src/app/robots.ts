@@ -6,7 +6,10 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/api/", "/dashboard", "/keys", "/webhooks", "/meetings/", "/live/"],
+        disallow: [
+          "/api/",
+          ...["", "/en"].flatMap((p) => [`${p}/dashboard`, `${p}/keys`, `${p}/webhooks`, `${p}/meetings/`, `${p}/live/`]),
+        ],
       },
     ],
     sitemap: "https://agent-meeting.steplan.ai/sitemap.xml",

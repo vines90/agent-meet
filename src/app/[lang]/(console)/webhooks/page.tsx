@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/i18n/client";
 import { Plus, Trash2 } from "lucide-react";
 
 type WebhookRow = {
@@ -12,6 +13,8 @@ type WebhookRow = {
 };
 
 export default function WebhooksPage() {
+  const { lang, t } = useI18n();
+  const w18 = t.webhooks;
   const [list, setList] = useState<WebhookRow[]>([]);
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,12 +36,12 @@ export default function WebhooksPage() {
     setError(null);
     const res = await fetch("/api/webhooks", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-locale": lang },
       body: JSON.stringify({ url }),
     });
     const data = (await res.json()) as { error?: string };
     if (!res.ok) {
-      setError(data.error ?? "创建失败");
+      setError(data.error ?? w18.createFailed);
       return;
     }
     setUrl("");
@@ -53,9 +56,9 @@ export default function WebhooksPage() {
   return (
     <div className="space-y-8">
       <div className="border-b border-[#2E3038] pb-7">
-        <h1 className="st-display text-[32px] leading-tight text-bone">Webhooks</h1>
+        <h1 className="st-display text-[32px] leading-tight text-bone">{w18.title}</h1>
         <p className="mt-1.5 text-[12.5px] text-graphite">
-          会议产出一段逐字稿、结束或纪要就绪时，以 HMAC-SHA256 签名实时推送
+          {w18.sub}
         </p>
       </div>
 
@@ -76,14 +79,14 @@ export default function WebhooksPage() {
           className="inline-flex items-center gap-1.5 rounded-full bg-lime px-4 py-2.5 text-[13px] font-semibold text-void hover:opacity-88"
         >
           <Plus className="h-3.5 w-3.5" />
-          添加
+          {w18.add}
         </button>
         {error && <p className="w-full text-[12px] text-red-400">{error}</p>}
       </form>
 
       <div className="overflow-hidden rounded-xl border border-[#2E3038]">
         {list.length === 0 ? (
-          <p className="px-5 py-12 text-center text-[12.5px] text-graphite">暂未配置 Webhook</p>
+          <p className="px-5 py-12 text-center text-[12.5px] text-graphite">{w18.empty}</p>
         ) : (
           list.map((w) => (
             <div
@@ -114,7 +117,7 @@ export default function WebhooksPage() {
       </div>
 
       <div className="rounded-xl border border-[#2E3038] bg-[#0C0D10] px-5 py-4">
-        <p className="st-label text-graphite">EVENTS</p>
+        <p className="st-label text-graphite">{w18.events}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {["segment.created", "meeting.ended", "minutes.ready"].map((e) => (
             <span

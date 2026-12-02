@@ -1,6 +1,8 @@
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import { generateText } from "ai";
 import type { MeetingMinutes, MeetingTargetLang } from "@/db/schema";
+import { AppError } from "@/lib/i18n/errors";
+import type { Locale } from "@/lib/i18n/config";
 
 export const TARGET_LANG_LABELS: Record<MeetingTargetLang, string> = {
   auto: "中英自动互译",
@@ -26,14 +28,14 @@ export async function transcribeWithDeepSeek(
   opts: { filename?: string; contentType?: string } = {},
 ): Promise<{ text: string; durationMs: number }> {
   const apiKey = process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) throw new Error("语音识别未配置（DEEPSEEK_API_KEY）");
+  if (!apiKey) throw new AppError("asr_not_configured");
   if (bytes.byteLength === 0) return { text: "", durationMs: 0 };
 
   const base = (process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\/$/, "");
   const filename = opts.filename || "voice.wav";
   const contentType = opts.contentType || "audio/wav";
 
-  let lastError = "语音识别失败";
+  let lastError: AppError = new AppError("asr_failed", { status: "?", detail: "" });
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const form = new FormData();
     const copy = new Uint8Array(bytes.byteLength);
@@ -49,7 +51,9 @@ export async function transcribeWithDeepSeek(
         signal: AbortSignal.timeout(45_000),
       });
     } catch (err) {
-      lastError = `连不上语音识别服务：${err instanceof Error ? err.message : String(err)}`;
+      lastError = new AppError("asr_unreachable", {
+        detail: err instanceof Error ? err.message : String(err),
+      });
       await sleep(400 * (attempt + 1) ** 2);
       continue;
     }
@@ -63,25 +67,35 @@ export async function transcribeWithDeepSeek(
     }
 
     const detail = (await res.text().catch(() => "")).slice(0, 200);
-    lastError = `语音识别失败（HTTP ${res.status}）${detail ? `：${detail}` : ""}`;
+    lastError = new AppError("asr_failed", { status: res.status, detail: detail ? `: ${detail}` : "" });
     if (!RETRYABLE.has(res.status)) break;
     await sleep(600 * (attempt + 1) ** 2);
   }
-  throw new Error(lastError);
+  throw lastError;
 }
 
 export async function translateLines(
   texts: string[],
   targetLang: MeetingTargetLang,
+  uiLang: Locale = "zh",
 ): Promise<(string | null)[]> {
   if (!texts.length) return [];
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) return texts.map(() => null);
 
+  // 翻译方向由 targetLang 决定，与界面语言无关；提示词语言仅为让模型更稳定地遵循指令
   const instruction =
-    targetLang === "auto"
-      ? "你是专业商务会议同声传译。对每条原文：如果主要是中文，则翻译成地道、简洁的商务英文；如果是英文或其他外语，则翻译成自然流畅的简体中文。保留专有名词、型号、金额与数量。"
-      : `你是专业商务会议同声传译。将每条原文翻译成${TARGET_LANG_LABELS[targetLang]}（如果原文已经是目标语言，直接返回简洁润色后的同语言表达）。保留专有名词、型号、金额与数量。`;
+    uiLang === "en"
+      ? targetLang === "auto"
+        ? "You are a professional business-meeting interpreter. For each source line: if it is mainly Chinese, translate it into idiomatic, concise business English; if it is English or another foreign language, translate it into natural, fluent Simplified Chinese. Preserve proper nouns, model numbers, amounts and quantities."
+        : `You are a professional business-meeting interpreter. Translate each source line into ${TARGET_LANG_LABELS[targetLang]} (if the line is already in the target language, return a concise polished version in the same language). Preserve proper nouns, model numbers, amounts and quantities.`
+      : targetLang === "auto"
+        ? "你是专业商务会议同声传译。对每条原文：如果主要是中文，则翻译成地道、简洁的商务英文；如果是英文或其他外语，则翻译成自然流畅的简体中文。保留专有名词、型号、金额与数量。"
+        : `你是专业商务会议同声传译。将每条原文翻译成${TARGET_LANG_LABELS[targetLang]}（如果原文已经是目标语言，直接返回简洁润色后的同语言表达）。保留专有名词、型号、金额与数量。`;
+  const jsonOnly =
+    uiLang === "en"
+      ? "Return only a JSON array of strings whose length exactly matches the input array. No explanations and no Markdown code fences."
+      : "只返回 JSON 字符串数组，长度必须与输入数组完全一致，不要加任何解释或 Markdown 代码块。";
 
   const out: (string | null)[] = new Array(texts.length).fill(null);
   const BATCH = 20;
@@ -99,7 +113,7 @@ export async function translateLines(
         model,
         temperature: 0.1,
         providerOptions: { deepseek: { thinking: { type: "disabled" } } },
-        system: `${instruction}\n只返回 JSON 字符串数组，长度必须与输入数组完全一致，不要加任何解释或 Markdown 代码块。`,
+        system: `${instruction}\n${jsonOnly}`,
         prompt: JSON.stringify(slice),
         abortSignal: AbortSignal.timeout(20_000),
       });
@@ -122,9 +136,10 @@ export async function translateLines(
 export async function generateMinutesFromTranscript(
   title: string,
   transcriptLines: string[],
+  language: Locale = "zh",
 ): Promise<MeetingMinutes> {
   const apiKey = process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) throw new Error("未配置 DEEPSEEK_API_KEY");
+  if (!apiKey) throw new AppError("deepseek_not_configured");
 
   const deepseek = createDeepSeek({
     apiKey,
@@ -137,10 +152,16 @@ export async function generateMinutesFromTranscript(
     temperature: 0.2,
     providerOptions: { deepseek: { thinking: { type: "disabled" } } },
     system:
-      "你是专业的商务会议纪要分析师。严格基于逐字稿生成结构化中文 JSON 纪要，禁止编造逐字稿中未出现的人名、金额或承诺。\n" +
-      "只返回合法 JSON 对象，字段必须严格包含：\n" +
+      (language === "en"
+        ? "You are a professional business-meeting minutes analyst. Based strictly on the transcript, produce structured meeting minutes as JSON written in English (translate Chinese content into English; keep proper nouns, amounts and commitments faithful). Never invent names, amounts or commitments that do not appear in the transcript.\n" +
+          "Return only a valid JSON object whose fields strictly include:\n"
+        : "你是专业的商务会议纪要分析师。严格基于逐字稿生成结构化中文 JSON 纪要，禁止编造逐字稿中未出现的人名、金额或承诺。\n" +
+          "只返回合法 JSON 对象，字段必须严格包含：\n") +
       '{"title":string,"summary":string,"decisions":string[],"actionItems":[{"text":string,"owner"?:string,"due"?:string,"evidenceTs"?:string}],"customerNeeds":string[],"risks":string[],"nextSteps":string[]}',
-    prompt: `会议标题：${title}\n\n逐字稿：\n${transcriptLines.join("\n").slice(0, 60_000)}`,
+    prompt:
+      language === "en"
+        ? `Meeting title: ${title}\n\nTranscript:\n${transcriptLines.join("\n").slice(0, 60_000)}`
+        : `会议标题：${title}\n\n逐字稿：\n${transcriptLines.join("\n").slice(0, 60_000)}`,
     abortSignal: AbortSignal.timeout(45_000),
   });
 

@@ -1,20 +1,22 @@
 import { NextResponse } from "next/server";
 import * as meetingsSvc from "@/lib/meetings";
+import { errorText, localizeError } from "@/lib/i18n/errors";
+import { requestLocale } from "@/lib/i18n/request";
 
 export const maxDuration = 60;
 
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
   const m = await meetingsSvc.getMeetingByToken(token);
-  if (!m) return NextResponse.json({ error: "会议链接无效" }, { status: 404 });
+  if (!m) return NextResponse.json({ error: errorText("link_invalid", requestLocale(req)) }, { status: 404 });
   if (m.status === "ended") {
-    return NextResponse.json({ error: "会议已结束，无法继续写入" }, { status: 409 });
+    return NextResponse.json({ error: errorText("meeting_ended_write", requestLocale(req)) }, { status: 409 });
   }
 
   const form = await req.formData();
   const file = form.get("file");
   if (!(file instanceof Blob)) {
-    return NextResponse.json({ error: "缺少音频文件 file" }, { status: 400 });
+    return NextResponse.json({ error: errorText("missing_audio", requestLocale(req)) }, { status: 400 });
   }
 
   const seq = Number(form.get("seq") ?? 0);
@@ -37,10 +39,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       translateEnabled,
       targetLang,
       asyncTranslate,
+      lang: requestLocale(req),
     });
     return NextResponse.json({ segments: result.segments });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "转写失败";
+    const msg = localizeError(err, requestLocale(req), "transcribe_failed");
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

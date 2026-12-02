@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
 import { apiKeys, getDb } from "@/db";
 import { generateApiKey, getSessionUser } from "@/lib/auth";
+import { errorText, localizeError } from "@/lib/i18n/errors";
+import { requestLocale } from "@/lib/i18n/request";
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await getSessionUser();
-  if (!session) return NextResponse.json({ error: "未登录" }, { status: 401 });
+  if (!session) return NextResponse.json({ error: errorText("unauthorized", requestLocale(req)) }, { status: 401 });
   const db = getDb();
 
   const keys = await db
@@ -26,7 +28,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const session = await getSessionUser();
-  if (!session) return NextResponse.json({ error: "未登录" }, { status: 401 });
+  if (!session) return NextResponse.json({ error: errorText("unauthorized", requestLocale(req)) }, { status: 401 });
   const db = getDb();
 
   const body = (await req.json().catch(() => ({}))) as { name?: string };

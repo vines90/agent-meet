@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as meetingsSvc from "@/lib/meetings";
+import { getI18n } from "@/lib/i18n/server";
+import { LangSwitch } from "@/components/lang-switch";
 import { LiveRecorder } from "@/components/live-recorder";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +21,7 @@ function Mark({ size = 22 }: { size?: number }) {
 
 export default async function LiveMeetingPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  const { t, href } = await getI18n();
   const m = await meetingsSvc.getMeetingByToken(token);
   if (!m) notFound();
   const segments = await meetingsSvc.listSegments(m.workspaceId, m.id);
@@ -27,16 +30,19 @@ export default async function LiveMeetingPage({ params }: { params: Promise<{ to
     <div className="min-h-screen bg-void text-bone">
       <header className="border-b border-[#2E3038]">
         <div className="mx-auto flex h-16 max-w-[900px] items-center justify-between px-6">
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href={href("/")} className="flex items-center gap-2.5">
             <Mark />
             <span className="st-latin text-[14px] text-bone">agentmeet</span>
           </Link>
+          <div className="flex items-center gap-3">
+          <LangSwitch />
           <span
             className="rounded-full border border-lime/40 px-2.5 py-1 text-[10.5px] tracking-[0.1em] text-lime"
             style={{ fontFamily: "var(--st-font-mono)" }}
           >
-            LIVE · 免登录录音
+            {t.live.badge}
           </span>
+          </div>
         </div>
       </header>
 
@@ -66,7 +72,7 @@ export default async function LiveMeetingPage({ params }: { params: Promise<{ to
       </main>
 
       <footer className="mx-auto flex max-w-[900px] items-center justify-between border-t border-[#2E3038] px-6 py-5">
-        <span className="st-label text-graphite">STEPLAN 阶梯计划</span>
+        <span className="st-label text-graphite">{t.common.steplan}</span>
         <a
           href="https://steplan.ai"
           className="text-[11px] text-graphite transition-colors hover:text-lime"

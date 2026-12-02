@@ -3,6 +3,8 @@
 /**
  * 本地 IndexedDB 弱网续传队列 + 异步翻译补齐
  */
+import { fmt, getMessages, type Locale } from "@/lib/i18n";
+
 const DB = "agent-meet-recorder";
 const STORE = "chunks";
 
@@ -53,6 +55,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function drainLiveChunks(
   token: string,
+  lang: Locale,
   handlers: {
     onSegments: (segments: LiveSegment[]) => void;
     onError: (msg: string) => void;
@@ -62,6 +65,8 @@ export async function drainLiveChunks(
     stopped: () => boolean;
   },
 ): Promise<void> {
+  const q = getMessages(lang).queue;
+  const localeHeaders = { "x-locale": lang };
   let backoff = 1000;
   let lastFailedId: number | null = null;
   let failCount = 0;
@@ -88,6 +93,7 @@ export async function drainLiveChunks(
     try {
       const res = await fetch(`/api/live/${encodeURIComponent(token)}/segments`, {
         method: "POST",
+        headers: localeHeaders,
         body: form,
       });
       if (res.ok) {
@@ -101,7 +107,7 @@ export async function drainLiveChunks(
               const targetLang = opts.targetLang;
               void fetch(`/api/live/${encodeURIComponent(token)}/translate`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", ...localeHeaders },
                 body: JSON.stringify({ targetLang, seqs }),
               })
                 .then((r) => (r.ok ? r.json() : null))
@@ -130,7 +136,7 @@ export async function drainLiveChunks(
         handlers.onEnded();
         return;
       }
-      handlers.onError(data.error ?? `上传失败（${res.status}）`);
+      handlers.onError(data.error ?? fmt(q.uploadFailed, { status: res.status }));
     } catch (err) {
       if (lastFailedId === item.id) failCount += 1;
       else {
@@ -142,10 +148,10 @@ export async function drainLiveChunks(
         failCount = 0;
         lastFailedId = null;
         backoff = 1000;
-        handlers.onError("有一小段音频无法识别，已自动跳过并继续处理");
+        handlers.onError(q.skipped);
         continue;
       }
-      handlers.onError(`网络波动，稍后重试：${err instanceof Error ? err.message : String(err)}`);
+      handlers.onError(fmt(q.network, { detail: err instanceof Error ? err.message : String(err) }));
       await sleep(backoff);
       backoff = Math.min(backoff * 2, 12_000);
     }

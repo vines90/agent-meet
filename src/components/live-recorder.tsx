@@ -24,6 +24,8 @@ import {
   type CaptureMode,
 } from "@/lib/audio-capture";
 import { drainLiveChunks, enqueueChunk, type LiveSegment } from "@/lib/upload-queue";
+import { useI18n } from "@/lib/i18n/client";
+import { fmt, speakerLabel } from "@/lib/i18n";
 import { SpeakerRenameBadge } from "./speaker-rename";
 import { MinutesCard } from "./minutes-card";
 
@@ -39,69 +41,13 @@ export type LiveMeetingData = {
   minutes: MeetingMinutes | null;
 };
 
-const LANG_OPTIONS = [
-  { value: "auto", label: "中英自动互译" },
-  { value: "zh", label: "全部译成中文" },
-  { value: "en", label: "全部译成英文" },
-  { value: "ja", label: "全部译成日语" },
-  { value: "es", label: "全部译成西语" },
-  { value: "de", label: "全部译成德语" },
-  { value: "fr", label: "全部译成法语" },
-];
+const LANG_ORDER = ["auto", "zh", "en", "ja", "es", "de", "fr"] as const;
 
 function formatMs(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
   const mm = String(Math.floor(s / 60)).padStart(2, "0");
   const ss = String(s % 60).padStart(2, "0");
   return `${mm}:${ss}`;
-}
-
-const HINTS: Record<string, { title: string; steps?: string[] }> = {
-  "mic-denied": {
-    title: "麦克风权限被拒绝",
-    steps: [
-      "点击浏览器地址栏左侧的锁形图标（或摄像机图标）",
-      "将「麦克风」一项改为「允许」，然后刷新本页面",
-      "macOS 用户还需到「系统设置 → 隐私与安全性 → 麦克风」勾选浏览器",
-      "若之前误点了「阻止」，需在「网站设置 → 麦克风」中移除该站点的阻止记录",
-    ],
-  },
-  "mic-not-found": {
-    title: "未检测到麦克风",
-    steps: ["确认已连接麦克风或耳机", "在系统声音设置中检查输入设备是否被选中、是否静音"],
-  },
-  "mic-busy": {
-    title: "麦克风被其他程序占用",
-    steps: ["关闭腾讯会议 / Zoom / 微信语音等正在使用麦克风的程序", "然后重新尝试录音"],
-  },
-  "display-no-audio": {
-    title: "没有勾选共享音频",
-    steps: [
-      "重新点击「开始录音」",
-      "在弹出的选择框中选中要录制的会议标签页",
-      "务必勾选左下角「同时分享标签页音频」再点「分享」",
-    ],
-  },
-  "display-denied": {
-    title: "已取消共享或权限被拒",
-    steps: ["重新点击「开始录音」并允许共享", "如需录制线上会议，请选择会议所在标签页并勾选音频"],
-  },
-  "display-unsupported": {
-    title: "当前浏览器不支持共享音频",
-    steps: ["请使用桌面版 Chrome 或 Edge", "或改用「仅麦克风」模式（适合外放会议）"],
-  },
-  "insecure-context": {
-    title: "需要 HTTPS 环境",
-    steps: ["请通过 https:// 地址访问本页面", "本地开发时 localhost 视为安全上下文，可直接使用"],
-  },
-  unsupported: {
-    title: "浏览器不支持录音",
-    steps: ["请升级到最新版 Chrome / Edge / Safari", "并确认通过 HTTPS 打开页面"],
-  },
-};
-
-function permissionHintFor(code: string | null) {
-  return code ? HINTS[code] : undefined;
 }
 
 export function LiveRecorder({
@@ -111,6 +57,10 @@ export function LiveRecorder({
   initialMeeting: LiveMeetingData;
   initialSegments: LiveSegment[];
 }) {
+  const { lang, t } = useI18n();
+  const r = t.recorder;
+  const hints = t.capture.hints;
+  const permissionHintFor = (code: string | null) => (code ? hints[code] : undefined);
   const [meeting, setMeeting] = useState<LiveMeetingData>(initialMeeting);
   const [segments, setSegments] = useState<LiveSegment[]>(initialSegments);
   const [captureMode, setCaptureMode] = useState<CaptureMode>("mic");
@@ -195,17 +145,21 @@ export function LiveRecorder({
         void enqueueChunk({ token: meeting.shareToken, seq, startMs, wav });
       }, elapsedMs);
 
-      const cap = await startAudioCapture(captureMode, (pcm, lv) => {
-        setLevel(Math.min(1, lv * 6));
-        seg.push(pcm, lv);
-      });
+      const cap = await startAudioCapture(
+        captureMode,
+        (pcm, lv) => {
+          setLevel(Math.min(1, lv * 6));
+          seg.push(pcm, lv);
+        },
+        lang,
+      );
 
       captureRef.current = cap;
       segmenterRef.current = seg;
       stoppedRef.current = false;
       setRecording(true);
 
-      void drainLiveChunks(meeting.shareToken, {
+      void drainLiveChunks(meeting.shareToken, lang, {
         onSegments: mergeSegments,
         onError: (msg) => setError(msg),
         onPending: setPending,
@@ -217,7 +171,7 @@ export function LiveRecorder({
         stopped: () => stoppedRef.current,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "启动录音失败");
+      setError(err instanceof Error ? err.message : r.startError);
       setErrorCode(err instanceof CaptureError ? err.code : "unknown");
     }
   }
@@ -234,6 +188,7 @@ export function LiveRecorder({
     if (endMeeting) {
       const res = await fetch(`/api/live/${encodeURIComponent(meeting.shareToken)}/stop`, {
         method: "POST",
+        headers: { "x-locale": lang },
       });
       if (res.ok) {
         setMeeting((m) => ({ ...m, status: "ended" }));
@@ -245,7 +200,7 @@ export function LiveRecorder({
     setMeeting((m) => ({ ...m, translateEnabled: nextTranslate, targetLang: nextLang }));
     await fetch(`/api/live/${encodeURIComponent(meeting.shareToken)}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-locale": lang },
       body: JSON.stringify({ translateEnabled: nextTranslate, targetLang: nextLang }),
     });
     if (nextTranslate && segments.length > 0) {
@@ -253,7 +208,7 @@ export function LiveRecorder({
       try {
         const res = await fetch(`/api/live/${encodeURIComponent(meeting.shareToken)}/translate`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-locale": lang },
           body: JSON.stringify({ targetLang: nextLang }),
         });
         if (res.ok) {
@@ -269,7 +224,7 @@ export function LiveRecorder({
   async function handleRenameSpeaker(from: string, to: string) {
     const res = await fetch(`/api/live/${encodeURIComponent(meeting.shareToken)}/speakers`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-locale": lang },
       body: JSON.stringify({ from, to }),
     });
     if (res.ok) {
@@ -283,12 +238,14 @@ export function LiveRecorder({
     try {
       const res = await fetch(`/api/live/${encodeURIComponent(meeting.shareToken)}/minutes`, {
         method: "POST",
+        headers: { "Content-Type": "application/json", "x-locale": lang },
+        body: JSON.stringify({ language: lang }),
       });
       const data = (await res.json()) as { minutes?: MeetingMinutes; error?: string };
-      if (!res.ok) throw new Error(data.error ?? "生成纪要失败");
+      if (!res.ok) throw new Error(data.error ?? r.minutesFailed);
       if (data.minutes) setMeeting((m) => ({ ...m, minutes: data.minutes! }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "生成纪要失败");
+      setError(err instanceof Error ? err.message : r.minutesFailed);
     } finally {
       setGeneratingMinutes(false);
     }
@@ -297,21 +254,21 @@ export function LiveRecorder({
   function exportMarkdown() {
     const lines: string[] = [`# ${meeting.title}`, ""];
     if (meeting.minutes) {
-      lines.push("## 会议纪要", "", meeting.minutes.summary, "");
+      lines.push(`## ${r.exportMinutes}`, "", meeting.minutes.summary, "");
       if (meeting.minutes.decisions.length > 0) {
-        lines.push("### 关键决议", ...meeting.minutes.decisions.map((d) => `- ${d}`), "");
+        lines.push(`### ${r.exportDecisions}`, ...meeting.minutes.decisions.map((d) => `- ${d}`), "");
       }
       if (meeting.minutes.actionItems.length > 0) {
         lines.push(
-          "### 待办行动项",
-          ...meeting.minutes.actionItems.map((a) => `- **${a.owner ?? "待定"}**：${a.text}${a.due ? ` (${a.due})` : ""}`),
+          `### ${r.exportActions}`,
+          ...meeting.minutes.actionItems.map((a) => `- **${a.owner ?? r.ownerTbd}**: ${a.text}${a.due ? ` (${a.due})` : ""}`),
           "",
         );
       }
     }
-    lines.push("## 完整逐字稿", "");
+    lines.push(`## ${r.exportTranscript}`, "");
     for (const s of segments) {
-      lines.push(`**[${formatMs(s.startMs)}] ${s.speaker ?? "说话人"}**：${s.text}`);
+      lines.push(`**[${formatMs(s.startMs)}] ${speakerLabel(s.speaker, lang)}**: ${s.text}`);
       if (s.translation) lines.push(`> ${s.translation}`);
       lines.push("");
     }
@@ -351,11 +308,11 @@ export function LiveRecorder({
             <p className="mt-1 text-[12px] text-graphite">
               {recording
                 ? captureMode === "mix"
-                  ? "双路混录中（麦克风 + 标签页音频）· Agent 可通过 MCP 实时读取"
-                  : "麦克风录音中 · Agent 可通过 MCP 实时读取"
+                  ? r.statusMix
+                  : r.statusMic
                 : isEnded
-                  ? "会议已结束"
-                  : "就绪 · 开始录音后 Agent 可实时同步阅读逐字稿"}
+                  ? r.statusEnded
+                  : r.statusReady}
             </p>
           </div>
 
@@ -368,7 +325,7 @@ export function LiveRecorder({
             </span>
             {pending > 0 && (
               <span className="rounded-md bg-lime/12 px-2.5 py-1 text-[11px] text-lime">
-                队列 {pending}
+                {fmt(r.queue, { n: pending })}
               </span>
             )}
             <button
@@ -377,7 +334,7 @@ export function LiveRecorder({
               className="inline-flex items-center gap-1.5 rounded-full border border-[#3A3C44] px-3 py-1.5 text-[12px] text-[#B4B6AF] transition-colors hover:border-graphite hover:text-bone"
             >
               {copiedLink ? <Check className="h-3 w-3 text-lime" /> : <Copy className="h-3 w-3" />}
-              {copiedLink ? "已复制" : "录音链接"}
+              {copiedLink ? r.copied : r.shareLink}
             </button>
             <button
               type="button"
@@ -386,7 +343,7 @@ export function LiveRecorder({
               className="inline-flex items-center gap-1.5 rounded-full border border-[#3A3C44] px-3 py-1.5 text-[12px] text-[#B4B6AF] transition-colors hover:border-graphite hover:text-bone disabled:opacity-40"
             >
               <Download className="h-3 w-3" />
-              导出
+              {r.export}
             </button>
           </div>
         </div>
@@ -406,7 +363,7 @@ export function LiveRecorder({
                   }`}
                 >
                   <Mic className="h-3 w-3" />
-                  仅麦克风
+                  {r.modeMic}
                 </button>
                 <button
                   type="button"
@@ -418,7 +375,7 @@ export function LiveRecorder({
                   }`}
                 >
                   <Headphones className="h-3 w-3" />
-                  双路混录
+                  {r.modeMix}
                 </button>
               </div>
             )}
@@ -431,12 +388,12 @@ export function LiveRecorder({
                   className="inline-flex items-center gap-1.5 rounded-full bg-lime px-4 py-2 text-[13px] font-semibold text-void transition-opacity hover:opacity-88"
                 >
                   <Mic className="h-3.5 w-3.5" />
-                  开始录音
+                  {r.start}
                 </button>
                 {micPermission === "denied" && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-700/60 bg-amber-950/40 px-2.5 py-1 text-[11px] text-amber-300">
                     <MicOff className="h-3 w-3" />
-                    麦克风权限已阻止
+                    {r.micBlocked}
                   </span>
                 )}
               </div>
@@ -450,7 +407,7 @@ export function LiveRecorder({
                   className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-red-700"
                 >
                   <Square className="h-3 w-3 fill-current" />
-                  结束会议
+                  {r.stop}
                 </button>
                 <div className="flex items-center gap-2 pl-1">
                   <Volume2 className="h-3.5 w-3.5 text-lime" />
@@ -471,7 +428,7 @@ export function LiveRecorder({
               className="inline-flex items-center gap-1.5 rounded-full border border-lime/40 bg-lime/10 px-3 py-2 text-[12px] font-medium text-lime transition-colors hover:bg-lime/18 disabled:opacity-40"
             >
               <Sparkles className="h-3 w-3" />
-              {generatingMinutes ? "生成中…" : meeting.minutes ? "重新生成纪要" : "生成纪要"}
+              {generatingMinutes ? r.generating : meeting.minutes ? r.regenMinutes : r.genMinutes}
             </button>
           </div>
 
@@ -484,7 +441,7 @@ export function LiveRecorder({
                 className="h-3.5 w-3.5 rounded border-[#3A3C44] bg-[#0C0D10] accent-lime"
               />
               <Languages className="h-3 w-3" />
-              实时翻译
+              {r.liveTranslate}
             </label>
             {meeting.translateEnabled && (
               <select
@@ -493,14 +450,14 @@ export function LiveRecorder({
                 disabled={retranslating}
                 className="rounded-full border border-[#3A3C44] bg-[#0C0D10] px-2.5 py-1 text-[11.5px] text-[#B4B6AF] outline-none"
               >
-                {LANG_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
+                {LANG_ORDER.map((v) => (
+                  <option key={v} value={v}>
+                    {r.langOptions[v]}
                   </option>
                 ))}
               </select>
             )}
-            {retranslating && <span className="text-[11px] text-lime">翻译中…</span>}
+            {retranslating && <span className="text-[11px] text-lime">{r.translating}</span>}
           </div>
         </div>
 
@@ -510,7 +467,7 @@ export function LiveRecorder({
               <MicOff className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-semibold text-red-300">
-                  {permissionHintFor(errorCode)?.title ?? "录音启动失败"}
+                  {permissionHintFor(errorCode)?.title ?? r.startFailed}
                 </p>
                 <p className="mt-1 text-[11.5px] leading-relaxed text-red-200/80">{error}</p>
 
@@ -533,17 +490,17 @@ export function LiveRecorder({
                     className="inline-flex items-center gap-1 rounded-full bg-lime px-2.5 py-1 text-[11.5px] font-semibold text-void hover:opacity-88"
                   >
                     <RotateCw className="h-3 w-3" />
-                    重新尝试
+                    {r.retry}
                   </button>
                   {errorCode === "mic-denied" && (
                     <a
-                      href="https://support.google.com/chrome/answer/2693767"
+                      href={r.helpUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 rounded-full border border-red-900/60 px-2.5 py-1 text-[11.5px] text-red-300 hover:bg-red-950/60"
                     >
                       <HelpCircle className="h-3 w-3" />
-                      权限帮助
+                      {r.permHelp}
                     </a>
                   )}
                   {(errorCode === "display-no-audio" || errorCode === "display-denied") && (
@@ -557,7 +514,7 @@ export function LiveRecorder({
                       className="inline-flex items-center gap-1 rounded-full border border-red-900/60 px-2.5 py-1 text-[11.5px] text-red-300 hover:bg-red-950/60"
                     >
                       <Mic className="h-3 w-3" />
-                      改用仅麦克风
+                      {r.switchToMic}
                     </button>
                   )}
                 </div>
@@ -574,20 +531,20 @@ export function LiveRecorder({
       <div className="overflow-hidden rounded-xl border border-[#2E3038]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2E3038] px-5 py-3.5">
           <h2 className="text-[13px] font-medium text-bone">
-            逐字稿
+            {r.transcript}
             <span className="ml-2 text-graphite" style={{ fontFamily: "var(--st-font-mono)" }}>
               {segments.length}
             </span>
           </h2>
-          <span className="text-[11px] text-graphite">点说话人标签可改名或合并</span>
+          <span className="text-[11px] text-graphite">{r.renameHint}</span>
         </div>
 
         {segments.length === 0 ? (
           <div className="px-6 py-16 text-center">
             <p className="text-[13px] text-graphite">
               {recording
-                ? "正在收音，说完一句停顿片刻就会出现转写与译文…"
-                : "点击「开始录音」开始采集会议声音"}
+                ? r.emptyRecording
+                : r.emptyIdle}
             </p>
           </div>
         ) : (

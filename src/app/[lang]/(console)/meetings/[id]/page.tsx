@@ -3,13 +3,15 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import * as meetingsSvc from "@/lib/meetings";
+import { getI18n } from "@/lib/i18n/server";
 import { LiveRecorder } from "@/components/live-recorder";
 
 export const dynamic = "force-dynamic";
 
 export default async function MeetingDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { t, href } = await getI18n();
   const session = await getSessionUser();
-  if (!session) redirect("/login");
+  if (!session) redirect(href("/login"));
   const { id } = await params;
 
   const m = await meetingsSvc.getMeetingById(session.workspaceId, id);
@@ -19,11 +21,11 @@ export default async function MeetingDetailPage({ params }: { params: Promise<{ 
   return (
     <div className="space-y-5">
       <Link
-        href="/dashboard"
+        href={href("/dashboard")}
         className="inline-flex items-center gap-1.5 text-[12px] text-graphite transition-colors hover:text-bone"
       >
         <ArrowLeft className="h-3 w-3" />
-        返回会议列表
+        {t.meetingDetail.back}
       </Link>
 
       <LiveRecorder

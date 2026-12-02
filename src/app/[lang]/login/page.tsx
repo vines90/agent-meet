@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useI18n } from "@/lib/i18n/client";
+import { LangSwitch } from "@/components/lang-switch";
 
 function Mark({ size = 26 }: { size?: number }) {
   return (
@@ -16,9 +18,9 @@ function Mark({ size = 26 }: { size?: number }) {
   );
 }
 
-export default function RegisterPage() {
+export default function LoginPage() {
   const router = useRouter();
-  const [name, setName] = useState("");
+  const { lang, t, href } = useI18n();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -29,20 +31,17 @@ export default function RegisterPage() {
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/register", {
+      const res = await fetch("/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        headers: { "Content-Type": "application/json", "x-locale": lang },
+        body: JSON.stringify({ email, password }),
       });
-      const data = (await res.json()) as { error?: string; initialApiKey?: string };
-      if (!res.ok) throw new Error(data.error ?? "注册失败");
-      if (data.initialApiKey) {
-        sessionStorage.setItem("agentmeet_initial_key", data.initialApiKey);
-      }
-      router.push("/keys");
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? t.auth.loginFailed);
+      router.push(href("/dashboard"));
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "注册失败");
+      setError(err instanceof Error ? err.message : t.auth.loginFailed);
     } finally {
       setLoading(false);
     }
@@ -51,30 +50,20 @@ export default function RegisterPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-void px-5">
       <div className="w-full max-w-[400px]">
-        <Link href="/" className="mb-9 flex items-center gap-2.5">
-          <Mark />
-          <span className="st-latin text-[15px] text-bone">agentmeet</span>
-        </Link>
+        <div className="mb-9 flex items-center justify-between">
+          <Link href={href("/")} className="flex items-center gap-2.5">
+            <Mark />
+            <span className="st-latin text-[15px] text-bone">agentmeet</span>
+          </Link>
+          <LangSwitch />
+        </div>
 
-        <h1 className="st-display text-[34px] leading-tight text-bone">创建工作区</h1>
-        <p className="mt-2 text-[13px] text-graphite">
-          注册后自动签发首个 API Key 与 MCP 配置
-        </p>
+        <h1 className="st-display text-[34px] leading-tight text-bone">{t.auth.loginTitle}</h1>
+        <p className="mt-2 text-[13px] text-graphite">{t.auth.loginSub}</p>
 
         <form onSubmit={onSubmit} className="mt-8 space-y-4">
           <div>
-            <label className="st-label mb-2 block text-graphite">NAME · 昵称</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="例如：李阳"
-              className="w-full rounded-lg border border-[#3A3C44] bg-[#1F2027] px-3.5 py-3 text-[14px] text-bone outline-none transition-colors placeholder:text-graphite/60 focus:border-lime"
-            />
-          </div>
-          <div>
-            <label className="st-label mb-2 block text-graphite">EMAIL</label>
+            <label className="st-label mb-2 block text-graphite">{t.auth.email}</label>
             <input
               type="email"
               required
@@ -85,11 +74,10 @@ export default function RegisterPage() {
             />
           </div>
           <div>
-            <label className="st-label mb-2 block text-graphite">PASSWORD · 至少 6 位</label>
+            <label className="st-label mb-2 block text-graphite">{t.auth.password}</label>
             <input
               type="password"
               required
-              minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
@@ -108,19 +96,19 @@ export default function RegisterPage() {
             disabled={loading}
             className="w-full rounded-full bg-lime py-3.5 text-[14px] font-semibold text-void transition-opacity hover:opacity-88 disabled:opacity-45"
           >
-            {loading ? "创建中…" : "立即注册"}
+            {loading ? t.auth.loginLoading : t.auth.loginBtn}
           </button>
         </form>
 
         <p className="mt-7 text-center text-[12.5px] text-graphite">
-          已有账号？{" "}
-          <Link href="/login" className="font-medium text-lime hover:underline">
-            直接登录
+          {t.auth.noAccount}{" "}
+          <Link href={href("/register")} className="font-medium text-lime hover:underline">
+            {t.auth.freeRegister}
           </Link>
         </p>
 
         <div className="mt-10 flex items-center justify-between border-t border-[#2E3038] pt-5">
-          <span className="st-label text-graphite">STEPLAN 阶梯计划</span>
+          <span className="st-label text-graphite">{t.common.steplan}</span>
           <a
             href="https://steplan.ai"
             className="text-[11px] text-graphite transition-colors hover:text-lime"

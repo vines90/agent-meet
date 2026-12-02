@@ -24,6 +24,94 @@
   let pollTimer = null;
   let recordingLike = false;
 
+  const I18N = {
+    zh: {
+      loadingMeeting: "正在加载会议信息…",
+      ended: "已结束",
+      ready: "准备就绪",
+      speakerDefault: "说话人",
+      noTranscriptEnded: "这场会议没有逐字稿内容",
+      noTranscriptLive: "还没有逐字稿。打开录音页开始录音后，这里会实时刷新。",
+      segments: (n) => n + " 段",
+      speakersCount: (n) => n + " 位说话人",
+      minutesReady: "已出纪要",
+      viewRecording: "查看录音记录",
+      openRecorder: "打开录音页录音",
+      refresh: "刷新逐字稿",
+      regenMinutes: "重新生成纪要",
+      genMinutes: "生成 AI 纪要",
+      askAgent: "让 Agent 分析",
+      minutesHeading: "会议纪要",
+      generating: "正在生成纪要…",
+      generated: "纪要已生成",
+      genFailedRetry: "生成失败，请稍后重试",
+      genFailed: (m) => "生成失败：" + m,
+      unknownError: "未知错误",
+      cannotOpen: (u) => "无法自动打开，链接：" + u,
+      askNotSupported: "当前客户端不支持从卡片发消息，可直接复制逐字稿给 Agent",
+      refreshing: "正在刷新…",
+      refreshed: "已刷新",
+      connected: (h) => "已连接 " + h,
+      hostDefault: "宿主",
+      standalone: "此卡片需在支持 MCP Apps 的 AI 客户端中打开（如 Claude）。<br/>你也可以直接访问 AgentMeet 控制台使用完整录音功能。",
+      defaultTitle: "会议记录",
+      askPrompt: (title, n, k, lines) =>
+        "请分析会议「" + title + "」的实时内容（" + n + " 段，" + k + " 位说话人）。" +
+        (lines.length ? "\n\n最近的逐字稿：\n" + lines.join("\n") : "") +
+        "\n\n请指出：1) 对方核心诉求 2) 我方风险点 3) 我下一步最该说的三句话。",
+      colon: "：",
+    },
+    en: {
+      loadingMeeting: "Loading meeting…",
+      ended: "Ended",
+      ready: "Ready",
+      speakerDefault: "Speaker",
+      noTranscriptEnded: "This meeting has no transcript.",
+      noTranscriptLive: "No transcript yet. Open the recorder page and start recording — it will refresh here live.",
+      segments: (n) => n + (n === 1 ? " segment" : " segments"),
+      speakersCount: (n) => n + (n === 1 ? " speaker" : " speakers"),
+      minutesReady: "Minutes ready",
+      viewRecording: "View recording",
+      openRecorder: "Open recorder",
+      refresh: "Refresh transcript",
+      regenMinutes: "Regenerate minutes",
+      genMinutes: "Generate AI minutes",
+      askAgent: "Ask Agent to analyze",
+      minutesHeading: "Minutes",
+      generating: "Generating minutes…",
+      generated: "Minutes generated",
+      genFailedRetry: "Generation failed. Please try again later.",
+      genFailed: (m) => "Generation failed: " + m,
+      unknownError: "unknown error",
+      cannotOpen: (u) => "Couldn't open automatically. Link: " + u,
+      askNotSupported: "This client can't send messages from the card. Copy the transcript to your Agent instead.",
+      refreshing: "Refreshing…",
+      refreshed: "Refreshed",
+      connected: (h) => "Connected to " + h,
+      hostDefault: "host",
+      standalone: "This card must be opened in an AI client that supports MCP Apps (such as Claude).<br/>You can also use the AgentMeet console for the full recording experience.",
+      defaultTitle: "Meeting",
+      askPrompt: (title, n, k, lines) =>
+        'Please analyze the live content of the meeting "' + title + '" (' + n + " segments, " + k + " speakers)." +
+        (lines.length ? "\n\nLatest transcript:\n" + lines.join("\n") : "") +
+        "\n\nPlease point out: 1) the other side's core needs 2) our risk points 3) the three most important things I should say next.",
+      colon: ": ",
+    },
+  };
+
+  let LANG = window.__AM_LANG__ === "en" ? "en" : "zh";
+  const t = () => I18N[LANG];
+  /** 服务端存的说话人内部标识是「说话人N」，英文界面显示为 Speaker N */
+  function spk(name) {
+    const s = String(name || "");
+    if (LANG === "en") {
+      const m = /^说话人\s*(\d+)$/.exec(s);
+      if (m) return "Speaker " + m[1];
+      if (!s) return t().speakerDefault;
+    }
+    return s || t().speakerDefault;
+  }
+
   function post(msg) {
     // MCP Apps 视图统一使用 "*" 目标源，宿主通过 event.source 校验来源
     window.parent.postMessage(msg, "*");
@@ -80,12 +168,12 @@
     if (!root) return;
 
     if (!meeting) {
-      root.innerHTML = '<div class="empty">正在加载会议信息…</div>';
+      root.innerHTML = '<div class="empty">' + t().loadingMeeting + '</div>';
       return;
     }
 
     const isEnded = meeting.status === "ended";
-    const statusText = isEnded ? "已结束" : meeting.status === "recording" ? "准备就绪" : meeting.status;
+    const statusText = isEnded ? t().ended : meeting.status === "recording" ? t().ready : meeting.status;
     const statusColor = isEnded ? "#64748b" : recordingLike ? "#dc2626" : "#0f766e";
     const speakers = Array.from(new Set(segments.map((s) => s.speaker).filter(Boolean)));
 
@@ -96,7 +184,7 @@
             (s) => `
         <div class="seg">
           <div class="seg-head">
-            <span class="spk" style="${badgeStyle(s.speaker || "说话人")}">${esc(s.speaker || "说话人")}</span>
+            <span class="spk" style="${badgeStyle(s.speaker || "说话人")}">${esc(spk(s.speaker))}</span>
             <span class="ts">${fmtMs(s.startMs)}</span>
           </div>
           <p class="src">${esc(s.text)}</p>
@@ -105,7 +193,7 @@
           )
           .join("")
       : `<div class="empty-sm">${
-          isEnded ? "这场会议没有逐字稿内容" : "还没有逐字稿。打开录音页开始录音后，这里会实时刷新。"
+          isEnded ? t().noTranscriptEnded : t().noTranscriptLive
         }</div>`;
 
     root.innerHTML = `
@@ -118,31 +206,31 @@
               <div class="meta">
                 <span>${statusText}</span>
                 <span class="sep">·</span>
-                <span>${segments.length} 段</span>
+                <span>${t().segments(segments.length)}</span>
                 <span class="sep">·</span>
                 <span>${fmtMs(meeting.durationMs)}</span>
-                ${speakers.length ? `<span class="sep">·</span><span>${speakers.length} 位说话人</span>` : ""}
+                ${speakers.length ? `<span class="sep">·</span><span>${t().speakersCount(speakers.length)}</span>` : ""}
               </div>
             </div>
           </div>
-          ${meeting.minutes ? '<span class="pill">已出纪要</span>' : ""}
+          ${meeting.minutes ? '<span class="pill">' + t().minutesReady + '</span>' : ""}
         </div>
 
         <div class="actions">
           <button class="btn primary" data-act="open">
-            <span class="ico">🎙</span>${isEnded ? "查看录音记录" : "打开录音页录音"}
+            <span class="ico">🎙</span>${isEnded ? t().viewRecording : t().openRecorder}
           </button>
-          <button class="btn" data-act="transcript">刷新逐字稿</button>
+          <button class="btn" data-act="transcript">${t().refresh}</button>
           <button class="btn" data-act="minutes" ${segments.length ? "" : "disabled"}>
-            ${meeting.minutes ? "重新生成纪要" : "生成 AI 纪要"}
+            ${meeting.minutes ? t().regenMinutes : t().genMinutes}
           </button>
-          <button class="btn" data-act="ask">让 Agent 分析</button>
+          <button class="btn" data-act="ask">${t().askAgent}</button>
         </div>
 
         <div class="segs">${segmentHtml}</div>
 
         ${meeting.minutes && meeting.minutes.summary
-          ? `<div class="minutes"><div class="mh">会议纪要</div><p>${esc(meeting.minutes.summary)}</p></div>`
+          ? `<div class="minutes"><div class="mh">${t().minutesHeading}</div><p>${esc(meeting.minutes.summary)}</p></div>`
           : ""}
 
         <div class="ft" id="hint"></div>
@@ -179,7 +267,7 @@
 
   async function callMinutes() {
     if (!meeting) return;
-    hint("正在生成纪要…");
+    hint(t().generating);
     try {
       const res = await request("tools/call", {
         name: "meeting_generate_minutes",
@@ -189,12 +277,12 @@
       if (sc && sc.minutes) {
         meeting.minutes = sc.minutes;
         render();
-        hint("纪要已生成");
+        hint(t().generated);
       } else {
-        hint("生成失败，请稍后重试", "warn");
+        hint(t().genFailedRetry, "warn");
       }
     } catch (e) {
-      hint("生成失败：" + (e && e.message ? e.message : "未知错误"), "warn");
+      hint(t().genFailed(e && e.message ? e.message : t().unknownError), "warn");
     }
   }
 
@@ -203,7 +291,7 @@
     try {
       await request("ui/open-link", { url: meeting.liveUrl });
     } catch {
-      hint("无法自动打开，链接：" + meeting.liveUrl, "warn");
+      hint(t().cannotOpen(meeting.liveUrl), "warn");
       if (navigator.clipboard) navigator.clipboard.writeText(meeting.liveUrl).catch(() => {});
     }
   }
@@ -211,15 +299,12 @@
   async function askAgent() {
     if (!meeting) return;
     const speakers = Array.from(new Set(segments.map((s) => s.speaker).filter(Boolean)));
-    const lines = segments.slice(-12).map((s) => `[${fmtMs(s.startMs)}] ${s.speaker || "说话人"}：${s.text}`);
-    const text =
-      `请分析会议「${meeting.title}」的实时内容（${segments.length} 段，${speakers.length} 位说话人）。` +
-      (lines.length ? `\n\n最近的逐字稿：\n${lines.join("\n")}` : "") +
-      `\n\n请指出：1) 对方核心诉求 2) 我方风险点 3) 我下一步最该说的三句话。`;
+    const lines = segments.slice(-12).map((s) => `[${fmtMs(s.startMs)}] ${spk(s.speaker)}${t().colon}${s.text}`);
+    const text = t().askPrompt(meeting.title, segments.length, speakers.length, lines);
     try {
       await request("ui/message", { role: "user", content: [{ type: "text", text }] });
     } catch {
-      hint("当前客户端不支持从卡片发消息，可直接复制逐字稿给 Agent", "warn");
+      hint(t().askNotSupported, "warn");
     }
   }
 
@@ -228,7 +313,7 @@
     if (!btn) return;
     const act = btn.getAttribute("data-act");
     if (act === "open") openLive();
-    else if (act === "transcript") { hint("正在刷新…"); void loadTranscript().then(() => hint("已刷新")); }
+    else if (act === "transcript") { hint(t().refreshing); void loadTranscript().then(() => hint(t().refreshed)); }
     else if (act === "minutes") void callMinutes();
     else if (act === "ask") void askAgent();
   });
@@ -272,10 +357,11 @@
 
     const id = m.meetingId || m.id;
     if (!id) return;
+    if (source.lang === "en" || source.lang === "zh") LANG = source.lang;
 
     meeting = {
       id,
-      title: m.title || "会议记录",
+      title: m.title || t().defaultTitle,
       status: m.status || "recording",
       liveUrl: m.liveUrl || (m.shareToken ? location.origin + "/live/" + m.shareToken : ""),
       durationMs: m.durationMs || 0,
@@ -312,13 +398,13 @@
       notify("ui/notifications/initialized", {});
       const ctx = res && res.hostContext;
       if (ctx) applyTheme(ctx);
-      hint("已连接 " + ((res && res.hostInfo && res.hostInfo.name) || "宿主"));
+      hint(t().connected((res && res.hostInfo && res.hostInfo.name) || t().hostDefault));
     } catch {
       // 独立打开（非 MCP 宿主）时无桥接，展示提示
       const root = document.getElementById("app");
       if (root) {
         root.innerHTML =
-          '<div class="empty">此卡片需在支持 MCP Apps 的 AI 客户端中打开（如 Claude）。<br/>你也可以直接访问 AgentMeet 控制台使用完整录音功能。</div>';
+          '<div class="empty">' + t().standalone + '</div>';
       }
     }
   }

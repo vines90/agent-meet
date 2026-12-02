@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb, users, workspaces } from "@/db";
 import { setSessionCookie, verifyPassword } from "@/lib/auth";
+import { errorText, localizeError } from "@/lib/i18n/errors";
+import { requestLocale } from "@/lib/i18n/request";
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { email?: string; password?: string };
@@ -11,11 +13,11 @@ export async function POST(req: Request) {
 
   const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (!user || !verifyPassword(password, user.passwordHash)) {
-    return NextResponse.json({ error: "邮箱或密码错误" }, { status: 401 });
+    return NextResponse.json({ error: errorText("bad_credentials", requestLocale(req)) }, { status: 401 });
   }
 
   const [ws] = await db.select().from(workspaces).where(eq(workspaces.ownerUserId, user.id)).limit(1);
-  if (!ws) return NextResponse.json({ error: "未找到关联工作区" }, { status: 500 });
+  if (!ws) return NextResponse.json({ error: errorText("no_workspace", requestLocale(req)) }, { status: 500 });
 
   await setSessionCookie({
     userId: user.id,

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/lib/i18n/client";
+import { fmt, normalizeSpeakerInput, speakerLabel } from "@/lib/i18n";
 
 const BADGE_STYLES = [
   { bg: "rgba(200,255,46,0.14)", fg: "#C8FF2E", border: "rgba(200,255,46,0.35)" },
@@ -23,14 +25,18 @@ export function SpeakerRenameBadge({
   existingSpeakers: string[];
   onRename: (from: string, to: string) => Promise<void>;
 }) {
+  const { lang, t } = useI18n();
+  const sp = t.speaker;
+  // speaker 内部存的是规范名（如「说话人1」），界面显示按语言本地化
+  const shown = speakerLabel(speaker, lang);
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(speaker);
+  const [value, setValue] = useState(shown);
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setValue(speaker);
-  }, [speaker]);
+    setValue(shown);
+  }, [shown]);
 
   useEffect(() => {
     if (editing) {
@@ -40,10 +46,10 @@ export function SpeakerRenameBadge({
   }, [editing]);
 
   async function commit(target?: string) {
-    const next = (target ?? value).trim();
+    const next = normalizeSpeakerInput((target ?? value).trim());
     setEditing(false);
-    if (!next || next === speaker) {
-      setValue(speaker);
+    if (!next || next === speaker || next === shown) {
+      setValue(shown);
       return;
     }
     setSaving(true);
@@ -61,7 +67,7 @@ export function SpeakerRenameBadge({
         type="button"
         onClick={() => setEditing(true)}
         disabled={saving}
-        title="点击修改说话人名字（改为已有名字可自动合并声纹）"
+        title={sp.renameTitle}
         className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-80"
         style={{
           background: s.bg,
@@ -71,7 +77,7 @@ export function SpeakerRenameBadge({
           letterSpacing: "0.04em",
         }}
       >
-        {saving ? "保存中…" : speaker}
+        {saving ? sp.saving : shown}
       </button>
     );
   }
@@ -90,16 +96,16 @@ export function SpeakerRenameBadge({
             void commit();
           } else if (e.key === "Escape") {
             setEditing(false);
-            setValue(speaker);
+            setValue(shown);
           }
         }}
         onBlur={() => void commit()}
         className="w-28 rounded border border-lime bg-[#0C0D10] px-2 py-0.5 text-[11px] text-bone outline-none"
-        placeholder="输入姓名"
+        placeholder={sp.placeholder}
       />
       {mergeCandidates.length > 0 && (
         <span className="absolute left-0 top-7 z-30 flex min-w-40 flex-col rounded-lg border border-[#3A3C44] bg-[#1F2027] p-1.5 shadow-xl">
-          <span className="px-1.5 py-0.5 text-[10px] text-graphite">或合并到已有说话人</span>
+          <span className="px-1.5 py-0.5 text-[10px] text-graphite">{sp.mergeInto}</span>
           {mergeCandidates.map((cand) => (
             <button
               key={cand}
@@ -110,7 +116,7 @@ export function SpeakerRenameBadge({
               }}
               className="rounded px-2 py-1 text-left text-[11px] text-[#B4B6AF] hover:bg-[#2A2C33] hover:text-bone"
             >
-              合并到「{cand}」
+              {fmt(sp.mergeTo, { name: speakerLabel(cand, lang) })}
             </button>
           ))}
         </span>

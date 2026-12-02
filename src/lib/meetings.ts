@@ -9,6 +9,8 @@ import {
 } from "@/db";
 import { detectSourceLang, generateMinutesFromTranscript, transcribeWithDeepSeek, translateLines } from "./asr";
 import { generateShareToken } from "./auth";
+import { AppError } from "./i18n/errors";
+import { getMessages, type Locale } from "./i18n";
 import { assignSpeakerByVoiceprint, extractVoiceprintFromWav, renameVoiceprintCentroids } from "./voiceprint";
 import { dispatchWebhook } from "./webhooks";
 
@@ -24,13 +26,13 @@ function normalizeLang(raw?: string | null): MeetingTargetLang {
   return "auto";
 }
 
-function defaultTitle(): string {
+function defaultTitle(lang: Locale = "zh"): string {
   const d = new Date();
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
   const hh = String(d.getHours()).padStart(2, "0");
   const mi = String(d.getMinutes()).padStart(2, "0");
-  return `会议记录 ${mm}/${dd} ${hh}:${mi}`;
+  return `${getMessages(lang).meetingDefaults.title} ${mm}/${dd} ${hh}:${mi}`;
 }
 
 export async function createMeeting(
@@ -40,6 +42,8 @@ export async function createMeeting(
     translateEnabled?: boolean;
     targetLang?: string;
     metadata?: Record<string, unknown>;
+    /** 界面/调用方语言，仅用于生成默认标题 */
+    lang?: Locale;
   } = {},
 ): Promise<MeetingSummary> {
   const db = getDb();
@@ -47,7 +51,7 @@ export async function createMeeting(
     .insert(meetings)
     .values({
       workspaceId,
-      title: input.title?.trim().slice(0, 120) || defaultTitle(),
+      title: input.title?.trim().slice(0, 120) || defaultTitle(input.lang),
       shareToken: generateShareToken(),
       status: "recording",
       translateEnabled: input.translateEnabled ?? true,
@@ -108,11 +112,17 @@ export async function getMeetingByToken(shareToken: string): Promise<MeetingSumm
 export async function updateMeeting(
   workspaceId: string,
   meetingId: string,
-  patch: { title?: string; translateEnabled?: boolean; targetLang?: string; consentConfirmed?: boolean },
+  patch: {
+    title?: string;
+    translateEnabled?: boolean;
+    targetLang?: string;
+    consentConfirmed?: boolean;
+    lang?: Locale;
+  },
 ): Promise<MeetingSummary | null> {
   const db = getDb();
   const updates: Record<string, unknown> = { updatedAt: new Date() };
-  if (patch.title !== undefined) updates.title = patch.title.trim().slice(0, 120) || "会议记录";
+  if (patch.title !== undefined) updates.title = patch.title.trim().slice(0, 120) || getMessages(patch.lang ?? "zh").meetingDefaults.title;
   if (patch.translateEnabled !== undefined) updates.translateEnabled = patch.translateEnabled;
   if (patch.targetLang !== undefined) updates.targetLang = normalizeLang(patch.targetLang);
   if (patch.consentConfirmed !== undefined) updates.consentConfirmed = patch.consentConfirmed;
@@ -157,11 +167,12 @@ export async function processAudioSegment(
     translateEnabled?: boolean;
     targetLang?: string;
     asyncTranslate?: boolean;
+    lang?: Locale;
   },
 ): Promise<{ segments: MeetingSegmentRow[]; durationMs: number }> {
   const meeting = await getMeetingById(workspaceId, meetingId);
-  if (!meeting) throw new Error("会议不存在");
-  if (meeting.status === "ended") throw new Error("这场会议已结束录音");
+  if (!meeting) throw new AppError("meeting_not_found");
+  if (meeting.status === "ended") throw new AppError("meeting_ended_recording");
 
   const asr = await transcribeWithDeepSeek(input.bytes, {
     filename: `seg-${input.seq}.wav`,
@@ -172,7 +183,7 @@ export async function processAudioSegment(
 
   const doTranslate = (input.translateEnabled ?? meeting.translateEnabled) && !input.asyncTranslate;
   const lang = normalizeLang(input.targetLang ?? meeting.targetLang);
-  const translations = doTranslate ? await translateLines([text], lang) : [null];
+  const translations = doTranslate ? await translateLines([text], lang, input.lang) : [null];
 
   const db = getDb();
   const aliases = meeting.speakerAliases ?? {};
@@ -260,6 +271,7 @@ export async function translateSegmentsBySeq(
   meetingId: string,
   seqs: number[],
   targetLang: string,
+  uiLang: Locale = "zh",
 ): Promise<{ segments: MeetingSegmentRow[] }> {
   if (seqs.length === 0) return { segments: [] };
   const lang = normalizeLang(targetLang);
@@ -277,7 +289,7 @@ export async function translateSegmentsBySeq(
     .orderBy(asc(meetingSegments.startMs), asc(meetingSegments.seq));
 
   if (rows.length === 0) return { segments: [] };
-  const translations = await translateLines(rows.map((r) => r.text), lang);
+  const translations = await translateLines(rows.map((r) => r.text), lang, uiLang);
   const updated: MeetingSegmentRow[] = [];
 
   for (let i = 0; i < rows.length; i += 1) {
@@ -297,6 +309,7 @@ export async function retranslateMeeting(
   workspaceId: string,
   meetingId: string,
   targetLang: string,
+  uiLang: Locale = "zh",
 ): Promise<{ meeting: MeetingSummary | null; segments: MeetingSegmentRow[] }> {
   const lang = normalizeLang(targetLang);
   await updateMeeting(workspaceId, meetingId, { translateEnabled: true, targetLang: lang });
@@ -305,7 +318,7 @@ export async function retranslateMeeting(
     return { meeting: await getMeetingById(workspaceId, meetingId), segments: [] };
   }
 
-  const translations = await translateLines(segs.map((s) => s.text), lang);
+  const translations = await translateLines(segs.map((s) => s.text), lang, uiLang);
   const db = getDb();
   const updated: MeetingSegmentRow[] = [];
   for (let i = 0; i < segs.length; i += 1) {
@@ -329,10 +342,10 @@ export async function renameSpeaker(
 ): Promise<{ updated: number; aliases: Record<string, string> }> {
   const cleanFrom = from.trim();
   const cleanTo = to.trim().slice(0, 40);
-  if (!cleanFrom || !cleanTo || cleanFrom === cleanTo) throw new Error("请输入新的说话人名称");
+  if (!cleanFrom || !cleanTo || cleanFrom === cleanTo) throw new AppError("speaker_name_required");
 
   const meeting = await getMeetingById(workspaceId, meetingId);
-  if (!meeting) throw new Error("会议不存在");
+  if (!meeting) throw new AppError("meeting_not_found");
 
   const aliases: Record<string, string> = { ...(meeting.speakerAliases ?? {}) };
   for (const [k, v] of Object.entries(aliases)) {
@@ -385,22 +398,26 @@ export async function stopMeeting(workspaceId: string, meetingId: string): Promi
   return updated;
 }
 
-export async function generateMinutes(workspaceId: string, meetingId: string): Promise<MeetingMinutes> {
+export async function generateMinutes(
+  workspaceId: string,
+  meetingId: string,
+  language: Locale = "zh",
+): Promise<MeetingMinutes> {
   const meeting = await getMeetingById(workspaceId, meetingId);
-  if (!meeting) throw new Error("会议不存在");
+  if (!meeting) throw new AppError("meeting_not_found");
   const segs = await listSegments(workspaceId, meetingId);
-  if (segs.length === 0) throw new Error("这场会议还没有逐字稿内容");
+  if (segs.length === 0) throw new AppError("no_transcript");
 
   const ts = (ms: number) =>
     `${String(Math.floor(ms / 60000)).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
   const lines = segs.map((s) => {
     const sp = s.speaker ? `[${s.speaker}] ` : "";
-    const tr = s.translation ? `\n  译文：${s.translation}` : "";
+    const tr = s.translation ? `\n  ${getMessages(language).meetingDefaults.translationLabel}${s.translation}` : "";
     return `[${ts(s.startMs)}] ${sp}${s.text}${tr}`;
   });
 
-  const minutes = await generateMinutesFromTranscript(meeting.title, lines);
+  const minutes = await generateMinutesFromTranscript(meeting.title, lines, language);
   const db = getDb();
   await db
     .update(meetings)

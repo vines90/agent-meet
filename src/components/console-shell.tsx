@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useI18n } from "@/lib/i18n/client";
+import { stripLocale } from "@/lib/i18n/config";
+import { LangSwitch } from "@/components/lang-switch";
 import { BookOpen, KeyRound, LayoutDashboard, LogOut, Webhook } from "lucide-react";
 
 const NAV = [
-  { href: "/dashboard", label: "会议", icon: LayoutDashboard },
-  { href: "/keys", label: "API Key", icon: KeyRound },
-  { href: "/webhooks", label: "Webhooks", icon: Webhook },
-  { href: "/docs", label: "文档", icon: BookOpen },
-];
+  { href: "/dashboard", key: "navMeetings", icon: LayoutDashboard },
+  { href: "/keys", key: "navKeys", icon: KeyRound },
+  { href: "/webhooks", key: "navWebhooks", icon: Webhook },
+  { href: "/docs", key: "navDocs", icon: BookOpen },
+] as const;
 
 function Mark({ size = 22 }: { size?: number }) {
   return (
@@ -30,12 +33,13 @@ export function ConsoleShell({
   user: { name: string; email: string };
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
+  const { lang, t, href } = useI18n();
+  const pathname = stripLocale(usePathname()).path;
   const router = useRouter();
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
+    router.push(href("/login"));
     router.refresh();
   }
 
@@ -44,7 +48,7 @@ export function ConsoleShell({
       <header className="sticky top-0 z-40 border-b border-[#2E3038] bg-void/92 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between px-6">
           <div className="flex items-center gap-9">
-            <Link href="/dashboard" className="flex items-center gap-2.5">
+            <Link href={href("/dashboard")} className="flex items-center gap-2.5">
               <Mark />
               <span className="st-latin text-[14px] text-bone">agentmeet</span>
             </Link>
@@ -55,7 +59,7 @@ export function ConsoleShell({
                 return (
                   <Link
                     key={item.href}
-                    href={item.href}
+                    href={href(item.href)}
                     className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] transition-colors ${
                       active
                         ? "bg-[#1F2027] text-bone"
@@ -63,7 +67,7 @@ export function ConsoleShell({
                     }`}
                   >
                     <Icon className="h-[15px] w-[15px]" strokeWidth={1.7} />
-                    {item.label}
+                    {t.shell[item.key]}
                   </Link>
                 );
               })}
@@ -71,6 +75,7 @@ export function ConsoleShell({
           </div>
 
           <div className="flex items-center gap-4">
+            <LangSwitch />
             <span className="hidden text-[12px] text-graphite sm:inline">{user.email}</span>
             <button
               type="button"
@@ -78,7 +83,7 @@ export function ConsoleShell({
               className="inline-flex items-center gap-1.5 rounded-full border border-[#3A3C44] px-3 py-1.5 text-[12px] text-[#B4B6AF] transition-colors hover:border-graphite hover:text-bone"
             >
               <LogOut className="h-3 w-3" />
-              退出
+              {t.shell.logout}
             </button>
           </div>
         </div>

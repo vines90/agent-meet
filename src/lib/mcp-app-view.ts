@@ -4,11 +4,11 @@
  * 采用全内联方式，确保宿主沙箱使用严格 CSP（禁止外部脚本）时仍能渲染。
  */
 export const RECORDER_APP_HTML = `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="__LANG_ATTR__">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>AgentMeet 录音卡片</title>
+<title>__TITLE__</title>
 <style>
   :root {
     --bg: #ffffff;
@@ -97,7 +97,24 @@ export const RECORDER_APP_HTML = `<!DOCTYPE html>
 </style>
 </head>
 <body>
-<div id="app"><div class="empty">正在加载…</div></div>
+<div id="app"><div class="empty">__LOADING__</div></div>
+<script>window.__AM_LANG__ = "__LANG__";</script>
 <script>__VIEW_JS__</script>
 </body>
 </html>`;
+
+const VIEW_TEXT = {
+  zh: { htmlLang: "zh-CN", title: "AgentMeet 录音卡片", loading: "正在加载…" },
+  en: { htmlLang: "en", title: "AgentMeet recorder card", loading: "Loading…" },
+} as const;
+
+/** 按语言填充 HTML 外壳并内联视图脚本 */
+export function renderRecorderHtml(shell: string, js: string, lang: "zh" | "en"): string {
+  const t = VIEW_TEXT[lang];
+  return shell
+    .replace("__LANG_ATTR__", t.htmlLang)
+    .replace("__TITLE__", t.title)
+    .replace("__LOADING__", t.loading)
+    .replace("__LANG__", lang)
+    .replace("__VIEW_JS__", () => js);
+}
