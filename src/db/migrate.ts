@@ -23,7 +23,10 @@ if (!url) {
   process.exit(1);
 }
 
-const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
+const isLocal =
+  url.includes("localhost") ||
+  url.includes("127.0.0.1") ||
+  url.includes("sslmode=disable");
 const client = postgres(url, { max: 1, ...(isLocal ? {} : { ssl: "require" }) });
 const db = drizzle(client);
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "migrations");

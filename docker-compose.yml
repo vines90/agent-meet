@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agent_meet
+      POSTGRES_PASSWORD: agent_meet_password
+      POSTGRES_DB: agent_meet
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent_meet -d agent_meet"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3200:3200"
+    env_file:
+      - .env.local
+    environment:
+      DATABASE_URL: postgres://agent_meet:agent_meet_password@db:5432/agent_meet?sslmode=disable
+      APP_URL: ${APP_URL:-http://localhost:3200}
+      PORT: 3200
+
+volumes:
+  pgdata:

@@ -1,46 +1,86 @@
+<div align="center">
+
 # AgentMeet
 
-**简体中文** | [English](./README.en.md)
+**Give any AI Agent real-time meeting ears — without inviting an awkward bot into your call.**
 
-**给任何 AI Agent 装上实时会议耳朵** — Agent-Native 实时会议纪要基础设施。
+Open-source, agent-native real-time meeting infrastructure: **Streamable HTTP MCP Server + MCP Apps interactive card + REST API v1 + Webhooks**, with dual-channel browser recording, real-time multilingual translation, pure TypeScript speaker diarization, and structured AI minutes.
 
-🔗 **在线体验：<https://agent-meeting.steplan.ai>**（中文）· [English](https://agent-meeting.steplan.ai/en)
-📖 文档：<https://agent-meeting.steplan.ai/docs> · MCP 端点：`https://agent-meeting.steplan.ai/api/mcp`
+<p>
+  <a href="https://agent-meeting.steplan.ai/en"><img src="https://img.shields.io/badge/Live_Demo-agent--meeting.steplan.ai-111827?style=for-the-badge" alt="Live Demo" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/MCP-Streamable_HTTP_%2B_Apps-10b981?style=for-the-badge" alt="MCP" />
+  <img src="https://img.shields.io/badge/TypeScript-Next.js_16-3178c6?style=for-the-badge" alt="TypeScript" />
+</p>
 
-## 核心特性
+<p>
+  <strong>English</strong> · <a href="./README_CN.md">简体中文</a>
+</p>
 
-1. **标准 Streamable HTTP MCP Server (`/api/mcp`)**
-   - 兼容 Cursor、Claude Desktop、Dify、Coze 及任意支持 MCP 的 Agent
-   - 认证：`Authorization: Bearer am_live_...`
-   - 内置 6 个标准 Tool：`meeting_start`、`meeting_get_transcript`、`meeting_list`、`meeting_rename_speaker`、`meeting_generate_minutes`、`meeting_stop`
-   - 支持 MCP Apps：在对话流中直接渲染可交互的录音卡片
-2. **免登录实时录音页 (`/live/[token]`)**
-   - Agent 发起会议后返回免登录链接，用户打开即可录音
-   - 支持 **纯麦克风** 与 **双路混录（麦克风 + 浏览器标签页/系统音频）**，戴耳机开线上会也能完整录制双端声音
-   - IndexedDB 弱网续传队列 + 停顿自动切段 + 实时双语异步翻译 + 纯 TypeScript 36 维声纹说话人聚类/合并 + 结构化 AI 纪要 + Markdown 导出
-3. **REST API v1 (`/api/v1/meetings/*`) + HMAC-SHA256 Webhooks**
-   - 支持 `segment.created`、`meeting.ended`、`minutes.ready` 事件实时回调
-4. **中英双语**
-   - 网站、控制台、录音页、API 错误信息、MCP 工具描述与 MCP 卡片均支持中文 / English
-   - 中文为默认语言（`/`），英文位于 `/en`；API / MCP 通过 `?lang=en` 或请求头 `x-locale: en` 切换
+</div>
 
-## 快速启动
+---
 
-```bash
-# 1. 安装依赖
-npm install
+## Why AgentMeet?
 
-# 2. 配置环境变量（参考 .env.example）
-cp .env.example .env.local
+Most AI meeting tools either **send an awkward recording bot** into Zoom/Teams/Meet, or trap your transcripts inside a closed SaaS dashboard where your own AI agents cannot read or act on them.
 
-# 3. 执行数据库迁移（PostgreSQL / Neon）
-npm run db:migrate
+**AgentMeet flips the model:**
 
-# 4. 启动本地开发服务器（http://localhost:3200）
-npm run dev
+1. Tell your AI agent (Claude, Cursor, Windsurf, Dify, Coze, OpenClaw, or any MCP client): *"Start a meeting for me."*
+2. AgentMeet creates a session and returns a **zero-login recorder link** (`/live/[token]`) — or renders an **interactive MCP Apps recording card** directly inside the chat.
+3. Open the link and record using **microphone** or **dual-channel mix (mic + browser tab/system audio)** — works with Zoom, Google Meet, Teams, Discord, Tencent Meeting, and Feishu, **even while wearing headphones**.
+4. Your agent reads the live bilingual transcript mid-meeting (`meeting_get_transcript`), renames/merges speakers, generates structured AI minutes (`meeting_generate_minutes`), and pushes action items straight into your workflow.
+
+| Capability | Traditional Meeting Bots | AgentMeet |
+| :--- | :--- | :--- |
+| **Joins call as an awkward bot?** | Yes (visible to everyone) | **No** — zero-login browser capture |
+| **Works with any meeting app?** | Zoom / Meet / Teams only | **Any app** (dual-channel mic + tab/system audio) |
+| **Works with headphones?** | N/A | **Yes** — mixes local mic & remote audio |
+| **Agent-native protocol** | Closed SaaS / proprietary API | **Standard Streamable HTTP MCP + MCP Apps UI** |
+| **Speaker diarization stack** | Heavy Python / PyTorch / GPU | **Pure TypeScript** 36-dim voiceprint clustering |
+| **Live translation** | Paid add-on or post-meeting | **Real-time** (`auto` ZH↔EN, ES, AR, JA, DE, FR) |
+| **Self-hosting & License** | Closed-source | **MIT Open Source** (Next.js + PostgreSQL) |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Agent["AI Agent<br/>(Claude / Cursor / Dify / Coze)"] -- "Streamable HTTP MCP<br/>/api/mcp" --> Server["AgentMeet Server<br/>(Next.js 16 + TypeScript)"]
+    Server -- "liveUrl / MCP Apps Card" --> Browser["Zero-Login Recorder<br/>/live/[token]"]
+    Browser -- "Dual-Channel PCM Audio<br/>(Mic + Tab/System)<br/>+ IndexedDB Offline Queue" --> Server
+    Server -- "36-dim TS Voiceprint<br/>Diarization" --> DB[("PostgreSQL<br/>(Drizzle ORM)")]
+    Server -- "Fast ASR, Live Translation<br/>& Structured Minutes" --> LLM["DeepSeek API"]
+    Server -- "HMAC-SHA256 Webhooks<br/>segment.created / meeting.ended / minutes.ready" --> Hook["Your Backend /<br/>Automation"]
 ```
 
-## MCP 接入配置示例
+---
+
+## Core Features
+
+- **Standard Streamable HTTP MCP Server (`/api/mcp`) + MCP Apps UI**
+  - Bearer token authentication (`Authorization: Bearer am_live_...`)
+  - Bilingual tool descriptions and minutes (`?lang=en` / `?lang=zh` or `x-locale` header)
+  - Supports **MCP Apps** (`@modelcontextprotocol/ext-apps`) to render an inline interactive recorder card inside compatible hosts
+- **Zero-Login Live Recorder (`/live/[token]`)**
+  - **Dual-channel mixing**: captures local microphone + browser tab/system audio via Web Audio + PCM AudioWorklet
+  - **Weak-network resilience**: IndexedDB persistent upload queue + automatic pause-based segmentation
+  - **Live multilingual translation**: auto ZH↔EN or target `zh`, `en`, `es`, `ar`, `ja`, `de`, `fr`
+  - **Pure TypeScript 36-dim voiceprint diarization**: cluster, rename, and merge speakers with synced centroids — zero Python runtime required
+  - **Structured AI minutes**: summary, key decisions, action items, customer needs, risks, next steps, and one-click Markdown export
+- **REST API v1 (`/api/v1/meetings/*`) + HMAC-SHA256 Webhooks**
+  - Programmatic meeting lifecycle control and real-time event callbacks (`segment.created`, `meeting.ended`, `minutes.ready`)
+
+---
+
+## Quick Start (Hosted — 30 Seconds)
+
+Want to try it without setting up a database? Use the hosted instance at **[agent-meeting.steplan.ai](https://agent-meeting.steplan.ai/en)**:
+
+1. Sign up and create an API key (`am_live_...`) in the console.
+2. Add AgentMeet to your MCP client (Claude Desktop, Cursor, Windsurf, etc.):
 
 ```json
 {
@@ -55,28 +95,127 @@ npm run dev
 }
 ```
 
-在[在线体验站](https://agent-meeting.steplan.ai/register)注册即可获得 API Key；自部署时把 `url` 换成 `http://localhost:3200/api/mcp`。需要英文返回时在 URL 后追加 `?lang=en`。
+3. Ask your agent: *"Start a meeting called Weekly Sync and give me the recording link."*
 
-## 技术栈
+---
 
-Next.js 16（App Router）· React 19 · TypeScript · Tailwind CSS 4 · PostgreSQL（Drizzle ORM）· DeepSeek（ASR / 翻译 / 纪要）· 部署于 Vercel
+## MCP Tools Reference
 
-## 关于阶梯计划
+| Tool | Description |
+| :--- | :--- |
+| `meeting_start` | Create a live meeting and return a zero-login `liveUrl` (plus interactive MCP Apps card). Supports `title`, `translateEnabled`, and `targetLang` (`auto`, `zh`, `en`, `es`, `ar`, `ja`, `de`, `fr`). |
+| `meeting_get_transcript` | Fetch the live transcript (timestamps, speakers, original text & translation). Supports incremental polling via `sinceSeq`. |
+| `meeting_list` | List recent workspace meetings with status, duration, segment count, `liveUrl`, and minutes status. |
+| `meeting_rename_speaker` | Rename a speaker (e.g. `Speaker 1` → `David`). Automatically merges speakers and syncs voiceprint centroids if the target name exists. |
+| `meeting_generate_minutes` | Generate structured AI minutes (summary, decisions, action items, customer needs, risks, next steps). |
+| `meeting_stop` | End an active meeting, finalize duration, and trigger the `meeting.ended` webhook. |
 
-AgentMeet 由 **[阶梯计划（Steplan）](https://steplan.ai)** 出品。
+---
 
-> 只带最核心的，去最远的地方。
+## REST API v1 & Webhooks
 
-阶梯计划是一支扎根佛山顺德传统制造业一线的 AI 团队，也是「一支用 AI 重做外贸的团队」：自己经营外贸业务、运营多家 B2B 外贸独立站，同时做 AI 外贸产品、AI 外贸培训，以及面向传统工贸企业的 FDE（Forward Deployed Engineer，驻场 AI 落地工程）。AgentMeet 来自我们自己的客户沟通场景：外贸谈判、跨语言会议，需要一个能让 Agent 直接「听会」的基础设施。
+Authenticate with `Authorization: Bearer am_live_your_api_key`:
 
-| 产品 | 网址 | 一句话 |
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/v1/meetings` | Create a new meeting & return `liveUrl` |
+| `GET` | `/api/v1/meetings` | List meetings |
+| `GET` | `/api/v1/meetings/:id` | Get meeting metadata |
+| `GET` | `/api/v1/meetings/:id/transcript` | Fetch live transcript (`?sinceSeq=0`) |
+| `POST` | `/api/v1/meetings/:id/minutes` | Generate structured AI minutes |
+| `POST` | `/api/v1/meetings/:id/stop` | Stop meeting & emit `meeting.ended` |
+
+**Webhook events** (signed with HMAC-SHA256):
+- `segment.created` — fired as each transcribed segment lands
+- `meeting.ended` — fired when a meeting stops
+- `minutes.ready` — fired when structured minutes finish generating
+
+---
+
+## Self-Hosting
+
+### Option 1: Docker Compose (Recommended)
+
+```bash
+git clone https://github.com/vines90/agent-meet.git
+cd agent-meet
+cp .env.example .env.local
+# Edit .env.local and set DEEPSEEK_API_KEY and APP_SECRET
+
+docker compose up -d --build
+```
+
+AgentMeet runs database migrations automatically and starts at `http://localhost:3200`.
+
+### Option 2: Local Development (Node.js 22+ & PostgreSQL)
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Configure environment variables
+cp .env.example .env.local
+# Fill in DATABASE_URL, APP_SECRET, APP_URL, and DEEPSEEK_API_KEY
+
+# 3. Run database migrations (local PostgreSQL or Neon)
+npm run db:migrate
+
+# 4. Start dev server on http://localhost:3200
+npm run dev
+```
+
+Connect your local MCP client to `http://localhost:3200/api/mcp`:
+
+```json
+{
+  "mcpServers": {
+    "agent-meet": {
+      "url": "http://localhost:3200/api/mcp",
+      "headers": {
+        "Authorization": "Bearer am_live_your_api_key"
+      }
+    }
+  }
+}
+```
+
+### Environment Variables
+
+| Variable | Required | Description |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Yes | PostgreSQL connection string (local Postgres or Neon) |
+| `APP_SECRET` | Yes | Random string (≥32 chars) used for JWT signing |
+| `APP_URL` | Yes | Public base URL for generated `liveUrl` links (e.g. `http://localhost:3200`) |
+| `DEEPSEEK_API_KEY` | Yes | API key for ASR, live translation, and AI minutes |
+| `DEEPSEEK_BASE_URL` | No | Defaults to `https://api.deepseek.com` |
+| `DEEPSEEK_MODEL_FLASH` | No | Defaults to `deepseek-flash` |
+
+---
+
+## Tech Stack
+
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · PostgreSQL (Drizzle ORM) · `@modelcontextprotocol/ext-apps` · DeepSeek (ASR / translation / minutes) · Deployed on Vercel
+
+---
+
+## About Steplan
+
+AgentMeet is built by **[Steplan](https://steplan.ai)**.
+
+> Send only what matters.
+
+Steplan is an AI team rooted on the front line of traditional manufacturing in Shunde, Foshan, China, and a team that rebuilds foreign trade with AI: we run our own export business and several B2B export websites, while building AI products and AI training for foreign trade, and offering FDE (Forward Deployed Engineer) on-site AI deployment for traditional industrial and trading companies. AgentMeet grew out of our own client communication: export negotiations and cross-language meetings call for infrastructure that lets an agent listen in directly.
+
+| Product | Website | In one line |
 |---|---|---|
-| AgentMeet | [agent-meeting.steplan.ai](https://agent-meeting.steplan.ai) | 给任何 AI Agent 装上实时会议耳朵（本项目） |
-| sohobot | [sohobot.cc](https://sohobot.cc) | 一支 AI 智能体团队，帮你找客户 |
-| Step 1 | [s1.steplan.io](https://s1.steplan.io) | 外贸 AI 客服，一行代码嵌入独立站，免费用 |
+| AgentMeet | [agent-meeting.steplan.ai](https://agent-meeting.steplan.ai/en) | Real-time meeting ears for any AI agent (this project) |
+| sohobot | [sohobot.cc](https://sohobot.cc) | A team of AI agents that finds customers for you |
+| Step 1 | [s1.steplan.io](https://s1.steplan.io) | AI customer service for export sites — one line of code, free to use |
 
-官网：<https://steplan.ai>
+Website: <https://steplan.ai>
 
-## 许可证
+---
+
+## License
 
 [MIT](./LICENSE) © LIYANG (Steplan)
