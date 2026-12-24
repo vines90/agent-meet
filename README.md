@@ -209,6 +209,7 @@ Steplan is an AI team rooted on the front line of traditional manufacturing in S
 | Product | Website | In one line |
 |---|---|---|
 | AgentMeet | [agent-meeting.steplan.ai](https://agent-meeting.steplan.ai/en) | Real-time meeting ears for any AI agent (this project) |
+| MFGfacts | [mfgfacts.com](https://mfgfacts.com) | Direct directory & open B2B fact index of Chinese manufacturers on their own websites |
 | sohobot | [sohobot.cc](https://sohobot.cc) | A team of AI agents that finds customers for you |
 | Step 1 | [s1.steplan.io](https://s1.steplan.io) | AI customer service for export sites — one line of code, free to use |
 

@@ -209,6 +209,7 @@ AgentMeet 由 **[阶梯计划（Steplan）](https://steplan.ai)** 出品。
 | 产品 | 网址 | 一句话 |
 |---|---|---|
 | AgentMeet | [agent-meeting.steplan.ai](https://agent-meeting.steplan.ai) | 给任何 AI Agent 装上实时会议耳朵（本项目） |
+| MFGfacts | [mfgfacts.com](https://mfgfacts.com) | 中国出口工厂独立站直连目录与开放 B2B 事实库 |
 | sohobot | [sohobot.cc](https://sohobot.cc) | 一支 AI 智能体团队，帮你找客户 |
 | Step 1 | [s1.steplan.io](https://s1.steplan.io) | 外贸 AI 客服，一行代码嵌入独立站，免费用 |
 
